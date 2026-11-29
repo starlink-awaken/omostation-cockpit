@@ -22,7 +22,7 @@ PANORAMA_FULL_DATA_URL = f"{PANORAMA_BASE_URL}/data.json"
 PANORAMA_COMPACT_DATA_URL = f"{PANORAMA_BASE_URL}/__panorama_data__"
 PANORAMA_AGENT_BRIEF_URL = f"{PANORAMA_BASE_URL}/agent-brief.json"
 PANORAMA_MAX_HEALTH_BYTES = 64 * 1024
-PANORAMA_MAX_DATA_BYTES = 16 * 1024 * 1024
+PANORAMA_MAX_DATA_BYTES = 32 * 1024 * 1024
 PANORAMA_MAX_BRIEF_BYTES = 4 * 1024 * 1024
 PANORAMA_MAX_OBSERVATION_BYTES = 4 * 1024 * 1024
 # The bound full projection is a multi-megabyte JSON artifact. Keep the upstream
@@ -927,10 +927,11 @@ async def _read_limited(response: httpx.Response, max_bytes: int) -> bytes:
     declared_size = response.headers.get("content-length")
     if declared_size is not None:
         try:
-            if int(declared_size) > max_bytes:
-                raise PanoramaSourceError("response_too_large")
+            declared_bytes = int(declared_size)
         except ValueError as exc:
             raise PanoramaSourceError("invalid_content_length") from exc
+        if declared_bytes > max_bytes:
+            raise PanoramaSourceError("response_too_large")
     chunks: list[bytes] = []
     received = 0
     async for chunk in response.aiter_bytes():
@@ -955,7 +956,12 @@ async def _get_json(client: httpx.AsyncClient, url: str, *, max_bytes: int, comp
         content_type = response.headers.get("content-type", "")
         if not content_type.lower().startswith("application/json"):
             raise PanoramaSourceError("invalid_content_type")
-        raw = await _read_limited(response, max_bytes)
+        try:
+            raw = await _read_limited(response, max_bytes)
+        except PanoramaSourceError as exc:
+            if compact_fallback and str(exc) == "response_too_large":
+                raise FullProjectionUnavailableError("response_too_large") from exc
+            raise
     try:
         return json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
