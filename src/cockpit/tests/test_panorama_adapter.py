@@ -775,6 +775,18 @@ def test_direct_observation_requires_exact_value_and_collector_identity() -> Non
         assert "knowledge_health" in payload["source"]["partial_facets"]
 
 
+def test_full_projection_response_too_large_falls_back_to_compact() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/data.json":
+            return httpx.Response(200, headers={"Content-Type": "application/json", "Content-Length": str(panorama_adapter.PANORAMA_MAX_DATA_BYTES + 100)}, content=b"{}")
+        return _response(request, health=_health(), compact=_compact_projection(), brief=_brief())
+
+    payload = asyncio.run(panorama_adapter.fetch_panorama_projection(transport=_transport(handler), now=NOW, fetched_at=FETCHED_AT))
+    assert payload["data_state"] == "PARTIAL"
+    assert payload["source"]["kind"] == "zhixing-compact-fallback"
+    assert payload["source"]["error"] == "bound_reader_unavailable"
+
+
 def test_panorama_route_returns_adapter_payload(monkeypatch) -> None:
     observed = {"generated_at": "", "data_state": "UNKNOWN", "gates": [], "source": {"status": "UNKNOWN"}}
 
