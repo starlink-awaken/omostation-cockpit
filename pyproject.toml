@@ -13,15 +13,15 @@ authors = [{name = "夏铭星"}]
 keywords = ["research", "workspace", "knowledge-management", "cli", "cockpit", "ui"]
 
 dependencies = [
-    "rich>=13.0",
-    "pyyaml>=6.0.3",
+    "rich>=15.0.0",
+    "pyyaml>=6.0.4",
     # BET-Y1Q4-T8-03: GB/T 9704-2012 DOCX + 16:9 PPTX rendering
     "python-docx>=1.2.0",
     "python-pptx>=1.0.2",
-    "httpx>=0.28.1",
+    "httpx>=0.29.0",
     "fastapi[standard]>=0.165.0",
     "python-multipart>=0.0.34",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.55.0",
     "agora>=3.0.0",
     "omo",
     "omo",  # ADR-0412: omo-debt 引擎内包 omo._vendored
@@ -90,10 +90,10 @@ kos = { path = "../knowledge/kairon/packages/kos", editable = true }
 
 [dependency-groups]
 dev = [
-    "fastmcp>=4.2.2",
+    "fastmcp>=4.2.6",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "rich>=14.3.4",
+    "rich>=15.0.0",
     "textual>=8.2.8",
 ]
 
