@@ -36,6 +36,14 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 logger = logging.getLogger("cockpit.web.knowledge_indexer")
+# root logger 默认 WARNING 会吞掉 indexer 的 INFO (启动/订阅状态可观测性);
+# 自带 handler + INFO 级, propagate=False 防止 root 重复输出。
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    _ki_handler = logging.StreamHandler()
+    _ki_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    logger.addHandler(_ki_handler)
+    logger.propagate = False
 
 from cockpit.web._agora_ports import agora_http_endpoint
 
