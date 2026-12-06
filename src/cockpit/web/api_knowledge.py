@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import re
 from inspect import isawaitable
 from pathlib import Path
@@ -29,10 +30,13 @@ async def _resolve_bos_uri_network_or_compat(uri: str, payload: dict) -> dict:
     /bos/resolve 不存在于 HTTP 层，通过 /v1/tools/call 调用 bos_resolve MCP tool。
     """
     try:
+        agora_api_key = os.environ.get("AGORA_API_KEY", "").strip()
+        headers = {"Authorization": f"Bearer {agora_api_key}"} if agora_api_key else {}
         async with httpx.AsyncClient(timeout=2.0) as client:
             resp = await client.post(
                 f"{_AGORA_HTTP_ENDPOINT}/v1/tools/call",
-                json={"tool": "bos_resolve", "arguments": {"uri": uri, "arguments": payload}},
+                json={"name": "bos_resolve", "arguments": {"uri": uri, "arguments": payload}},
+                headers=headers,
             )
             if resp.status_code == 200:
                 data = resp.json()
@@ -58,17 +62,20 @@ async def _notify_knowledge_event(event_uri: str, payload: dict) -> None:
     失败静默降级：Agora offline 不影响写入成功，Indexer 重新上线后可通过 get_event_log 补偿。
     """
     try:
+        agora_api_key = os.environ.get("AGORA_API_KEY", "").strip()
+        headers = {"Authorization": f"Bearer {agora_api_key}"} if agora_api_key else {}
         async with httpx.AsyncClient(timeout=1.5) as client:
             await client.post(
                 f"{_AGORA_HTTP_ENDPOINT}/v1/tools/call",
                 json={
-                    "tool": "publish_event",
+                    "name": "publish_event",
                     "arguments": {
                         "event_type": event_uri,
                         "payload": json.dumps(payload),
                         "source": "cockpit.api_knowledge",
                     },
                 },
+                headers=headers,
             )
     except Exception as e:
         logger.debug("Knowledge event emission non-blocking fallback: %s", e)

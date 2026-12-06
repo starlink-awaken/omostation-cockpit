@@ -276,7 +276,7 @@ class TestKnowledgeIndexer:
             # 端口从 port-registry SSOT 读取 (不再硬编码 7422)
             assert call_args[0].endswith("/v1/tools/call"), call_args[0]
             body = call_kwargs["json"]
-            assert body["tool"] == "subscribe_event"
+            assert body["name"] == "subscribe_event"
             patterns.append(body["arguments"]["pattern"])
             assert "callback" in body["arguments"]["callback_url"]
         assert "bos://memory/events/card_updated" in patterns
