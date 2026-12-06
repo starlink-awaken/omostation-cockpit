@@ -111,13 +111,16 @@ class BosInvoker:
         """Try Agora HTTP, then in-process fallback."""
         # 1. Agora HTTP
         try:
+            agora_api_key = os.environ.get("AGORA_API_KEY", "").strip()
+            headers = {"Authorization": f"Bearer {agora_api_key}"} if agora_api_key else {}
             async with httpx.AsyncClient(timeout=timeout_ms / 1000) as client:
                 resp = await client.post(
                     f"{self._agora_endpoint}/v1/tools/call",
                     json={
-                        "tool": "bos_resolve",
+                        "name": "bos_resolve",
                         "arguments": {"uri": req.uri, "payload": req.arguments},
                     },
+                    headers=headers,
                 )
                 if resp.status_code == 200:
                     data = resp.json()
