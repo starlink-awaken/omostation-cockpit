@@ -210,8 +210,44 @@ async def test_register_subscription_calls_subscribe_event_tool():
     patterns = [
         c.get("body", {}).get("arguments", {}).get("pattern", "")
         for c in captured_calls
-        if c.get("body", {}).get("tool") == "subscribe_event"
+        if c.get("body", {}).get("name") == "subscribe_event"
     ]
     assert "bos://memory/events/card_updated" in patterns
     assert "bos://brain/events/card_updated" in patterns
     assert knowledge_indexer._subscription_id == "sub_abc123"
+
+
+@pytest.mark.asyncio
+async def test_register_subscription_sends_bearer_header_when_key_set(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """配置 AGORA_API_KEY 时, /v1/tools/call 必须携带 Bearer 鉴权头."""
+    captured_headers: list[dict] = []
+
+    async def mock_post(url, json=None, headers=None, **kwargs):
+        captured_headers.append(headers or {})
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = lambda: {
+            "status": "ok",
+            "result": {"subscription_id": "sub_auth"},
+        }
+        return mock_resp
+
+    with patch("httpx.AsyncClient") as mock_client_cls:
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=None)
+        mock_client.post = mock_post
+        mock_client_cls.return_value = mock_client
+
+        from cockpit.web import knowledge_indexer
+
+        monkeypatch.setenv("AGORA_API_KEY", "test-key-123")
+        knowledge_indexer._subscription_id = None
+        await knowledge_indexer._register_subscription()
+
+    assert captured_headers
+    assert all(
+        h.get("Authorization") == "Bearer test-key-123" for h in captured_headers
+    )

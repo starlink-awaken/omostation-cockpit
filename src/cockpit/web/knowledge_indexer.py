@@ -146,15 +146,17 @@ async def _register_subscription() -> None:
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 last_sub_id = None
+                agora_api_key = os.environ.get("AGORA_API_KEY", "").strip()
+                headers = {"Authorization": f"Bearer {agora_api_key}"} if agora_api_key else {}
                 for pattern in patterns:
                     body = {
-                        "tool": "subscribe_event",
+                        "name": "subscribe_event",
                         "arguments": {
                             "pattern": pattern,
                             "callback_url": callback_url,
                         },
                     }
-                    resp = await client.post(f"{_AGORA_HTTP}/v1/tools/call", json=body)
+                    resp = await client.post(f"{_AGORA_HTTP}/v1/tools/call", json=body, headers=headers)
                     if resp.status_code == 200:
                         data = resp.json()
                         sub_id = data.get("result", {}).get("subscription_id") or data.get("subscription_id")
