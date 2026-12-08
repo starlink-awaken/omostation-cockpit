@@ -9,16 +9,16 @@
 | 通道 | 数量 |
 |------|------|
 | CLI 命令 (含子命令) | 200 |
-| MCP 工具 | 643 |
+| MCP 工具 | 644 |
 | MCP 服务器 | 27 |
-| BOS 服务 | 325 |
+| BOS 服务 | 323 |
 | BOS 域 | 23 |
 
 ## MCP 服务器清单
 
 | 服务器 | 层 | 工具数 | 传输 | 文件 |
 |--------|-----|--------|------|------|
-| `agora` | I0 | 111 | stdio/sse | `projects/agora/src/agora/server/mcp.py` |
+| `agora` | I0 | 112 | stdio/sse | `projects/agora/src/agora/server/mcp.py` |
 | `gbrain` | L2 | 75 | stdio | `projects/knowledge/gbrain/src/core/operations/exports.ts` |
 | `runtime` | L1 | 50 | stdio | `projects/runtime/src/runtime/mcp_server.py` |
 | `l4-kernel` | L4 | 47 | stdio/http/sse | `projects/l4-kernel/src/l4_kernel/mcp_server.py` |
@@ -54,7 +54,7 @@
 | `agora` | 6 |
 | `analysis` | 28 |
 | `bcos` | 3 |
-| `capability` | 45 |
+| `capability` | 43 |
 | `cockpit` | 9 |
 | `compute` | 16 |
 | `documents` | 4 |
