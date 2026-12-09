@@ -46,6 +46,9 @@ def cmd_kairon(args: argparse.Namespace) -> int:
         return 1
 
     rel_path, script = mapping
-    project_path = _workspace_root() / "projects" / "kairon" / rel_path
-    cmd = ["uv", "run", "--project", str(project_path.resolve()), script] + extra
+    # kairon monorepo 在 projects/knowledge/kairon（不是 projects/kairon ——
+    # 后者已不存在）。旧路径让 `cockpit kairon <pkg> ...` 每次都直接失败:
+    #   error: Project directory `projects/kairon/packages/<pkg>` does not exist
+    project_path = _workspace_root() / "projects" / "knowledge" / "kairon" / rel_path
+    cmd = ["uv", "run", "--project", str(project_path.resolve()), "--frozen", script] + extra
     return subprocess.call(cmd)
