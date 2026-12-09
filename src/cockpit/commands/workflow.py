@@ -50,6 +50,7 @@ def _run_ecos_workflow(*args: str) -> int:
         "run",
         "--project",
         str(ECOS_DIR),
+        "--frozen",
         "python",
         "-m",
         "ecos.cli.workflow",

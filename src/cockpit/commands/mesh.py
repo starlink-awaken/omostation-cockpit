@@ -11,8 +11,8 @@ from urllib import request as urlrequest
 
 from rich.console import Console
 
-from cockpit.env_resolver import get_workspace_root as _get_workspace_root
 from cockpit.commands.delegation_guard import DelegationPreflightError, check_port_open, preflight_delegation
+from cockpit.env_resolver import get_workspace_root as _get_workspace_root
 
 console = Console()
 
@@ -131,7 +131,7 @@ def cmd_mesh(args: argparse.Namespace) -> int:
             return 1
         omlxc_root = _workspace_root() / "projects" / "omlxc"
         bench_script = _workspace_root() / "bin" / "demo" / "live_context_and_cache_benchmark.py"
-        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "python", str(bench_script)])
+        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "--frozen", "python", str(bench_script)])
     if subcmd == "dflash":
         try:
             preflight_delegation(ws_root, project="omlxc", command="uv")
@@ -140,7 +140,7 @@ def cmd_mesh(args: argparse.Namespace) -> int:
             return 1
         omlxc_root = _workspace_root() / "projects" / "omlxc"
         bench_script = _workspace_root() / "bin" / "demo" / "live_cluster_wide_benchmark.py"
-        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "python", str(bench_script)])
+        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "--frozen", "python", str(bench_script)])
     if subcmd == "cluster":
         try:
             preflight_delegation(ws_root, project="omlxc", command="uv")
@@ -149,7 +149,7 @@ def cmd_mesh(args: argparse.Namespace) -> int:
             return 1
         omlxc_root = _workspace_root() / "projects" / "omlxc"
         bench_script = _workspace_root() / "bin" / "demo" / "live_cluster_wide_benchmark.py"
-        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "python", str(bench_script)])
+        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "--frozen", "python", str(bench_script)])
     if subcmd in {"tree", "stream", "swarm"}:
         try:
             preflight_delegation(ws_root, project="omlxc", command="uv")
@@ -158,7 +158,7 @@ def cmd_mesh(args: argparse.Namespace) -> int:
             return 1
         omlxc_root = _workspace_root() / "projects" / "omlxc"
         bench_script = omlxc_root / "examples" / "live_nextgen_compute_engine_benchmark.py"
-        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "python", str(bench_script)])
+        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "--frozen", "python", str(bench_script)])
     if subcmd in {"hud", "heatmap"}:
         try:
             from cockpit.tui.compute_hud import render_compute_hud_panel
@@ -176,7 +176,7 @@ def cmd_mesh(args: argparse.Namespace) -> int:
             return 1
         omlxc_root = _workspace_root() / "projects" / "omlxc"
         bench_script = _workspace_root() / "bin" / "demo" / "live_nextgen_compute_engine_benchmark.py"
-        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "python", str(bench_script)])
+        return subprocess.call(["uv", "run", "--project", str(omlxc_root), "--frozen", "python", str(bench_script)])
     if subcmd == "compact":
         model = getattr(args, "model", "coding")
         tokens = str(getattr(args, "tokens", 32768))

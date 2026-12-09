@@ -85,7 +85,7 @@ def cmd_compass(args: argparse.Namespace) -> int:
 
     # 2. trace 子命令：路由到 omo.cli compass trace
     if subcmd == "trace":
-        cmd = ["uv", "run", "--project", _OMO_PROJECT, "python", "-m", "omo.cli", "compass", "trace"]
+        cmd = ["uv", "run", "--project", _OMO_PROJECT, "--frozen", "python", "-m", "omo.cli", "compass", "trace"]
         if rest:
             cmd.extend(rest)
         if is_json and "--json" not in cmd:
@@ -97,6 +97,7 @@ def cmd_compass(args: argparse.Namespace) -> int:
             "run",
             "--project",
             _OMO_PROJECT,
+            "--frozen",
             "c2g",
             "--adapter",
             "ecos",

@@ -156,6 +156,7 @@ class TestC2GCommand:
             "run",
             "--project",
             c2g._OMO_PROJECT,
+            "--frozen",
             "c2g",
             "--adapter",
             "ecos",

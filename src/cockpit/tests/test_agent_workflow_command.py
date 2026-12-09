@@ -30,12 +30,12 @@ def test_agent_workflow_forwards_arguments(monkeypatch) -> None:
     monkeypatch.setattr(subprocess, "call", mock_call)
 
     code = cmd_agent_workflow(
-        argparse.Namespace(agent_workflow_args=["show", "project-code-change", "--project", "omo"])
+        argparse.Namespace(agent_workflow_args=["show", "project-code-change", "--project", "--frozen", "omo"])
     )
 
     assert code == 0
     command = mock_call.call_args.args[0]
-    assert command[6:] == ["show", "project-code-change", "--project", "omo"]
+    assert command[6:] == ["show", "project-code-change", "--project", "--frozen", "omo"]
 
 
 def test_cli_routes_agent_workflow(monkeypatch) -> None:

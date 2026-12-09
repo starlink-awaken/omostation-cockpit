@@ -26,15 +26,29 @@ time = _time_mod
 # All cmd_* wrapper functions live in _compat.py to keep cli.py under god-module threshold.
 # Tests monkeypatch via cli.cmd_xxx — `from ._compat import *` re-exports them unchanged.
 from ._compat import *  # noqa: F401,F403
+
 # `import *` skips underscore-prefixed names — explicit re-export for internal callers
 # `from ._compat import *` skips underscore-prefixed names — explicit import all
 from ._compat import (  # noqa: F401
+    _c_context,
+    _c_controller_shadow,
+    _c_domain_status,
+    _c_domains,
+    _c_events,
+    _c_facts_audit,
+    _c_facts_validation,
+    _c_model_freshness,
+    _c_sanyi_status,
+    _c_skill,
+    _c_vault,
+    _c_version,
+    _cmd_brief,
+    _cmd_brief_morning,
+    _cmd_discover,
+    _cmd_health,
+    _cmd_research_batch,
+    _cmd_search,
     _script_dir,
-    _c_context, _c_controller_shadow, _c_domain_status, _c_domains,
-    _c_events, _c_facts_audit, _c_facts_validation, _c_model_freshness,
-    _c_sanyi_status, _c_skill, _c_vault, _c_version,
-    _cmd_brief, _cmd_brief_morning, _cmd_discover, _cmd_health,
-    _cmd_research_batch, _cmd_search,
 )
 
 
@@ -77,9 +91,7 @@ def create_parser(
                 suggestions = find_closest_commands(bad_word)
                 # 低智商用户最大卡点: 直接输入自然语言 (中文/长句) 而非命令名。
                 # 倾泻 110+ 命令目录毫无引导价值 — 识别为自然语言时改给任务式引导。
-                if bad_word and (
-                    re.search(r"[一-鿿]", bad_word) or len(bad_word) > 24
-                ):
+                if bad_word and (re.search(r"[一-鿿]", bad_word) or len(bad_word) > 24):
                     natural_language = True
 
             is_json = (
@@ -96,13 +108,11 @@ def create_parser(
 
             parser_console = get_console()
             if natural_language:
-                parser_console.print(
-                    f"\n[bold red]✗[/] [cyan]{bad_word}[/cyan] 看起来是一句话，不是一个命令。"
-                )
+                parser_console.print(f"\n[bold red]✗[/] [cyan]{bad_word}[/cyan] 看起来是一句话，不是一个命令。")
                 parser_console.print("\n[bold cyan]🎯 按你想做的事选择:[/]")
                 parser_console.print(f'  • 想深入研究   [green]cockpit research "{bad_word}"[/]')
                 parser_console.print(f'  • 想快速提问   [green]cockpit ask "{bad_word}"[/]')
-                parser_console.print(f'  • 想边检索边答 [green]cockpit brain ask {bad_word}[/]')
+                parser_console.print(f"  • 想边检索边答 [green]cockpit brain ask {bad_word}[/]")
                 parser_console.print("\n[dim]完整命令目录: cockpit help · 按关键词搜: cockpit help <关键词>[/]")
                 parser_console.print()
                 sys.exit(2)
@@ -748,7 +758,7 @@ def main(argv: list[str] | None = None) -> int:
         omo_project = str((_script_dir().parent.parent.parent.parent / "omo").resolve())
         subcmd = getattr(a, "project_subcmd", "inspect")
         pname = getattr(a, "project_name", "")
-        cmd = ["uv", "run", "--project", omo_project, "python", "-m", "omo.cli", "project", subcmd]
+        cmd = ["uv", "run", "--project", omo_project, "--frozen", "python", "-m", "omo.cli", "project", subcmd]
         if pname:
             cmd.append(pname)
         if getattr(a, "json", False):
@@ -964,7 +974,9 @@ def main(argv: list[str] | None = None) -> int:
         "brain": cmd_brain,
         "gbrain": cmd_gbrain,
         "kairon": cmd_kairon,
-        "org-relation": lambda a: __import__("cockpit.commands.org_relation", fromlist=["cmd_org_relation"]).cmd_org_relation(a),
+        "org-relation": lambda a: __import__(
+            "cockpit.commands.org_relation", fromlist=["cmd_org_relation"]
+        ).cmd_org_relation(a),
         "bus": dispatch_bus,
         "observe": dispatch_observe,
         "family-hub": dispatch_family_hub,

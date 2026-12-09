@@ -81,7 +81,7 @@ def cmd_panorama(args: argparse.Namespace) -> int:
 
     # 3. 终端 TUI / 7 维全景模式
     omo_project = str((root / "projects" / "omo").resolve())
-    cmd = ["uv", "run", "--project", omo_project, "python", "-m", "omo.cli", "panorama"]
+    cmd = ["uv", "run", "--project", omo_project, "--frozen", "python", "-m", "omo.cli", "panorama"]
     if as_json:
         cmd.append("--json")
 
