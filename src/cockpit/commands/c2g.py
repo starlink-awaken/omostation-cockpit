@@ -27,7 +27,7 @@ _OMO_PROJECT = str((_WORKSPACE / "projects" / "omo").resolve())
 
 def _run_c2g(*args: str) -> int:
     """Call OMO's registered vendored C2G console."""
-    cmd = ["uv", "run", "--project", _OMO_PROJECT, "c2g", "--adapter", "ecos", *args]
+    cmd = ["uv", "run", "--project", _OMO_PROJECT, "--frozen", "c2g", "--adapter", "ecos", *args]
     env = {k: v for k, v in os.environ.items() if not k.startswith("VIRTUAL_ENV") and k != "PYTHONHOME"}
     return subprocess.run(cmd, cwd=str(_WORKSPACE), env=env).returncode
 
