@@ -53,7 +53,7 @@ def _try_kronos_fetch(url: str, timeout: int = 30) -> tuple[str, str] | None:
     )
     try:
         proc = subprocess.run(
-            ["uv", "run", "--project", str(project), "python", "-c", code],
+            ["uv", "run", "--project", str(project), "--frozen", "python", "-c", code],
             capture_output=True,
             text=True,
             timeout=timeout + 20,

@@ -35,6 +35,7 @@ def _run_c2g_module(module: str, extra: list[str] | None = None) -> int:
         "run",
         "--project",
         _OMO_PROJECT,
+        "--frozen",
         "python",
         "-m",
         module,

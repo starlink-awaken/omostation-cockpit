@@ -47,6 +47,7 @@ def test_wave2_delegates_to_omo_vendored_module_and_preserves_exit_code(monkeypa
         "uv",
         "run",
         "--project",
+        "--frozen",
         "/authority/projects/omo",
         "python",
         "-m",
