@@ -34,23 +34,6 @@ SPECS: list[DelegatedSpec] = [
         example="--json",
     ),
     DelegatedSpec(
-        name="adr-drift-classify",
-        summary="ADR 漂移归类: 区分历史预期 (P28-P49 archived) 与新增待修 issue, 可出 markdown 报告",
-        category=CATEGORY,
-        target=("python3", "<ws>/bin/adr/adr-drift-classify.py"),
-        arg_attr="adr_drift_classify_args",
-        example="--report",
-    ),
-    DelegatedSpec(
-        name="adr-drift-auto-fix",
-        summary="ADR 漂移自动分类与修复建议 (TEMPLATE/ASPIRATIONAL/SUBDIR_MISSING/REAL_BUG/TYPO)",
-        category=CATEGORY,
-        target=("python3", "<ws>/bin/adr/adr-drift-auto-fix.py"),
-        arg_attr="adr_drift_auto_fix_args",
-        example="--json",
-        risk="medium",
-    ),
-    DelegatedSpec(
         name="adr-drift-apply",
         summary="应用 ADR 漂移修复: 对 SUBDIR_MISSING 类型 touch 占位文件 (支持 --dry-run)",
         category=CATEGORY,
@@ -67,14 +50,6 @@ SPECS: list[DelegatedSpec] = [
         arg_attr="adr_frontmatter_backfill_args",
         example="--dry-run",
         risk="medium",
-    ),
-    DelegatedSpec(
-        name="adr-trend-insight",
-        summary="ADR 趋势洞察: 数量增长曲线、引用健康度趋势、top modified 与 frontmatter 完整度",
-        category=CATEGORY,
-        target=("python3", "<ws>/bin/adr/adr-trend-insight.py"),
-        arg_attr="adr_trend_insight_args",
-        example="--json",
     ),
     DelegatedSpec(
         name="adr-next-id",

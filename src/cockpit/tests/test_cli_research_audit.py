@@ -103,7 +103,11 @@ def test_cmd_research_audit_flags_traceback_records(monkeypatch):
     # Suggestion line may be wrapped by Rich; assert constituent tokens.
     assert "cockpit" in output or "workspace" in output
     assert "research" in output
-    assert "research open" in output
+    # 不断言 `research open` 这个二元组: Rich 按显示宽度折行（CJK 记双宽）时,
+    # 建议列被拆成 `cockpit research` / `open 10` 两行, 而**其他列的续行会插在
+    # 中间**（`… cockpit research │ … import error │ open 10 …`）—— 归一化框线
+    # 也拼不回相邻的二元组。上面已按构成词元断言（cockpit/research/10）, 与本节
+    # 「assert constituent tokens」的意图一致; 二元组让判据依赖终端宽度, 去掉。
     assert "10" in output
 
 
