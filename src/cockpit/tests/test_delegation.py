@@ -160,3 +160,40 @@ class TestExistingDelegationsContract:
         )
         assert f'"{cmd}"' in group_sources, f"命令 {cmd} 既不在 _subcommands.py 也不在任何组模块注册"
         assert attr in group_sources, f"命令 {cmd} 的 REMAINDER dest {attr} 未在组模块声明"
+
+
+def test_all_delegated_ws_targets_exist() -> None:
+    """所有 `<ws>/...` 委派目标必须真实存在 —— 删了脚本却留着命令, 命令每次都失败。
+
+    实例 (2026-12-10): `bin/adr/adr-drift-{classify,auto-fix}.py`、
+    `bin/adr/adr-trend-insight.py`、`bin/sweep/nested-with.py` 由 #4376
+    (SH-6 bin-quota offset) 删除/归档, 而 cockpit 的 4 条 DelegatedSpec 仍指着它们;
+    同族的 `commands/kairon.py` 指着不存在的 `projects/kairon`。
+    此前没有任何判据覆盖「命令声明的目标在不在」。
+    """
+    from pathlib import Path
+
+    import pytest
+
+    from cockpit.commands import adr_group, project_cli, root_bin, sweep_group
+
+    # 这些目标全是**工作区**路径（<ws>/bin/...、<ws>/projects/...）, 而
+    # get_workspace_root() 靠 `projects/` + `AGENTS.md` 定位根。独立检出
+    # cockpit 仓（如本仓 CI）时该布局缺席, 目标无从校验 —— 如实 skip,
+    # 不假装通过, 也不假装有结论。
+    ws_root = Path(resolve_target(("<ws>",))[0])
+    if not (ws_root / "projects").is_dir():
+        pytest.skip(f"工作区布局缺席（{ws_root} 下没有 projects/）—— 委派目标无从校验")
+
+    checked = 0
+    for module in (adr_group, sweep_group, project_cli, root_bin):
+        for spec in module.SPECS:
+            for arg in spec.target:
+                if not arg.startswith("<ws>/"):
+                    continue
+                resolved = resolve_target((arg,))[0]
+                assert Path(resolved).exists(), (
+                    f"{module.__name__} 的命令 {spec.name!r} 委派到不存在的 {arg}"
+                )
+                checked += 1
+    assert checked > 0, "判据空转 —— 一个 <ws>/ 目标都没扫到"

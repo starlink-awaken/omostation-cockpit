@@ -33,12 +33,4 @@ SPECS: list[DelegatedSpec] = [
         arg_attr="sweep_scan_args",
         example="cockpit sweep-scan --diff-mode --strict",
     ),
-    DelegatedSpec(
-        name="sweep-nested-with",
-        summary="合并可证明安全的嵌套 with 语句（SIM117 结构改写，AST 解析兜底）",
-        category="🧹 代码质量 (Code Quality)",
-        target=("python3", "<ws>/bin/sweep/nested-with.py"),
-        arg_attr="sweep_nested_with_args",
-        example="cockpit sweep-nested-with projects/kairon --dry-run",
-    ),
 ]
