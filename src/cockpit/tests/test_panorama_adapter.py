@@ -157,16 +157,21 @@ def _observation(
 
 
 def _launchd_observation(*, registry_digest: str = "c" * 64) -> dict[str, Any]:
+    # 形状与采集器 `panorama-collect.py::collect_launchd_health` 一致
+    # (`launchd-health-projection/v1`) —— 不是早先那个无人产出的 observation 契约。
     value = {
-        "schema": "launchd-health-observation/v1", "available": True,
+        "schema": "launchd-health-projection/v1", "available": True,
         "facet_state": "LIVE", "verdict": "PASS", "loaded": 1, "failed": 0,
         "registry_sha256": registry_digest,
         "jobs": [{
-            "name": "demo", "label": "com.omostation.demo", "uid": 501,
-            "schedule": "every-4m", "observed_at": GENERATED_AT,
-            "command_result_class": "loaded", "command_exit_code": 0,
-            "stdout": "state = running", "stderr": "", "parsed": {"state": "running"},
-            "semantic_verdict": "PASS",
+            "name": "demo", "label": "com.omostation.demo",
+            "label_source": "registry", "schedule": "*/10 * * * *",
+            "schedule_declared": "*/10 * * * *", "schedule_installed_kind": "interval",
+            "loaded": True, "state": "running", "pid": 1234,
+            "last_exit_code": "0", "last_exit_ok": True, "runs": 12,
+            "run_interval": 600, "program": "/bin/echo",
+            "schedule_not_installed": False,
+            "failure_reason": None, "verdict": "PASS",
         }],
     }
     digest = panorama_adapter._canonical_digest(value)
@@ -730,7 +735,7 @@ def test_launchd_compact_observation_requires_matching_registry_digest() -> None
     facet = payload["source"]["facet_observations"]["launchd_health"]
     assert facet["state"] == "LIVE"
     assert facet["provenance"]["registry_sha256"] == "c" * 64
-    assert payload["launchd_health"]["jobs"][0]["command_result_class"] == "loaded"
+    assert payload["launchd_health"]["jobs"][0]["verdict"] == "PASS"
 
     observation = _launchd_observation()
     observation["facets"]["launchd_health"]["provenance"]["registry_sha256"] = "d" * 64
@@ -801,3 +806,28 @@ def test_panorama_route_returns_adapter_payload(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json() == observed
+
+
+def test_launchd_empty_projection_is_only_accepted_with_empty_verdict() -> None:
+    """EMPTY 双向钉住: 空 jobs 只许 EMPTY, EMPTY 只许空 jobs (与 compact-observation 同口径)。"""
+    empty_pass = _launchd_observation()
+    empty_pass["facets"]["launchd_health"]["value"] = {
+        "schema": "launchd-health-projection/v1", "available": True,
+        "facet_state": "PARTIAL", "verdict": "EMPTY", "registry_sha256": "c" * 64,
+        "jobs": [],
+    }
+    assert panorama_adapter._project_launchd_health(empty_pass["facets"]["launchd_health"]["value"]) is not None
+
+    mismatch = dict(empty_pass["facets"]["launchd_health"]["value"], verdict="PASS")
+    assert panorama_adapter._project_launchd_health(mismatch) is None
+
+
+def test_launchd_unproduced_observation_schema_is_not_accepted() -> None:
+    """`launchd-health-observation/v1` 全仓无生产端 —— 别让它重新变成静默丢弃的契约。"""
+    value = {
+        "schema": "launchd-health-observation/v1", "available": True,
+        "facet_state": "LIVE", "verdict": "PASS", "registry_sha256": "c" * 64,
+        "jobs": [{"label": "x", "uid": 1, "command_result_class": "loaded",
+                  "observed_at": GENERATED_AT, "stdout": "", "stderr": ""}],
+    }
+    assert panorama_adapter._project_launchd_health(value) is None
