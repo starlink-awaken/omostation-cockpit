@@ -546,16 +546,29 @@ def _project_workspace(value: object) -> dict[str, Any] | None:
 
 
 def _project_launchd_health(value: object) -> dict[str, Any] | None:
-    if not isinstance(value, Mapping) or value.get("schema") != "launchd-health-observation/v1":
+    """接受采集器的 `launchd-health-projection/v1`。
+
+    2026-12-12 订正: 本函数原先只认 `launchd-health-observation/v1`, 并要求每个 job 带
+    uid / command_result_class / observed_at / stdout / stderr —— 而**全仓没有任何生产端
+    产出那个 schema** (只有本仓自己的测试在造它)。采集器
+    `bin/panorama/panorama-collect.py::collect_launchd_health` 产出的是
+    `launchd-health-projection/v1`, `compact-observation.py::_valid_result` 也按这个形状
+    校验 ⇒ 原判据让该 facet 在面板里**永远不出现** (静默 `return None`)。
+    """
+    if not isinstance(value, Mapping) or value.get("schema") != "launchd-health-projection/v1":
         return None
     jobs = value.get("jobs")
     registry_digest = value.get("registry_sha256")
     if (
-        not isinstance(jobs, list) or not jobs
+        not isinstance(jobs, list)
         or value.get("facet_state") not in {"LIVE", "PARTIAL"}
-        or value.get("verdict") not in {"PASS", "DEGRADED", "FAILED"}
-        or not isinstance(registry_digest, str) or len(registry_digest) != 64
+        or value.get("verdict") not in {"PASS", "DEGRADED", "FAILED", "EMPTY"}
+        or not isinstance(registry_digest, str)
+        or len(registry_digest) != 64
     ):
+        return None
+    # EMPTY 双向钉住 (与 compact-observation 同口径): 空产物只许 EMPTY, EMPTY 只许空产物。
+    if (not jobs) != (value.get("verdict") == "EMPTY"):
         return None
     try:
         int(registry_digest, 16)
@@ -566,11 +579,8 @@ def _project_launchd_health(value: object) -> dict[str, Any] | None:
         if (
             not isinstance(job, Mapping)
             or not isinstance(job.get("label"), str)
-            or not isinstance(job.get("uid"), int)
-            or job.get("command_result_class") not in {"loaded", "confirmed_unloaded", "unknown"}
-            or not isinstance(job.get("observed_at"), str)
-            or not isinstance(job.get("stdout"), str)
-            or not isinstance(job.get("stderr"), str)
+            or not isinstance(job.get("loaded"), bool)
+            or job.get("verdict") not in {"PASS", "FAILED"}
         ):
             return None
     return dict(value)
