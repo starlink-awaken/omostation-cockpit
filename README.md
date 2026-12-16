@@ -16,7 +16,7 @@ owner: governance-team
 [![uv](https://img.shields.io/badge/uv-package%20manager-purple.svg)](https://docs.astral.sh/uv/)
 
     > L3 · 统一人类 CLI/Web 入口与 HITL 操作面
-    > Metadata SSOT: [`../../docs/project-registry.yaml`](../../docs/project-registry.yaml)
+    > Metadata SSOT: [`../../docs/project-registry.yaml`](https://github.com/starlink-awaken/omostation/blob/main/docs/project-registry.yaml)
 
     ## What It Owns
 
@@ -30,7 +30,7 @@ owner: governance-team
     - **聚合**：`kairon` —— monorepo 内 kos / eidos / iris / code / ontoderive / minerva / sophia 的统一入口。
     - **能力化**：`bus`、`observe`、`family-hub`、`mesh`、`bos capability` —— 把无独立 CLI 的项目场景封装为 cockpit 子命令。
 
-    详见 [`CAPABILITY-MAP.md`](CAPABILITY-MAP.md) 与 [`../../docs/project-registry.yaml`](../../docs/project-registry.yaml)。
+    详见 [`CAPABILITY-MAP.md`](CAPABILITY-MAP.md) 与 [`../../docs/project-registry.yaml`](https://github.com/starlink-awaken/omostation/blob/main/docs/project-registry.yaml)。
 
     ## Installation
 
@@ -65,16 +65,16 @@ uv run ruff check "src/"
     - Developer guide: [`AGENTS.md`](AGENTS.md)
     - AI context loader: [`CLAUDE.md`](CLAUDE.md) when present
     - **Capability map**: [`CAPABILITY-MAP.md`](CAPABILITY-MAP.md) — 能力全景 (自动生成)
-    - **CLI reference**: [`../../docs/CLI-REFERENCE.md`](../../docs/CLI-REFERENCE.md) — 命令参考 (自动生成)
-    - **MCP index**: [`../../docs/INDEX-MCP.md`](../../docs/INDEX-MCP.md) — 24 MCP 服务器 / 541 工具
-    - **Capability projection**: [`../../docs/generated/capability-registry.yaml`](../../docs/generated/capability-registry.yaml) — generated read-only discovery view, not SSOT
-    - Workspace architecture: [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md)
-    - Layer placement: [`../../LAYER-INDEX.md`](../../LAYER-INDEX.md)
-    - System index: [`../../docs/SYSTEM-INDEX.md`](../../docs/SYSTEM-INDEX.md) — 统一导航入口
-    - Projects index: [`../../docs/INDEX-PROJECTS.md`](../../docs/INDEX-PROJECTS.md) — 项目索引
-    - Tools index: [`../../docs/INDEX-TOOLS.md`](../../docs/INDEX-TOOLS.md) — 工具索引
-    - Knowledge index: [`../../docs/INDEX-KNOWLEDGE.md`](../../docs/INDEX-KNOWLEDGE.md) — 知识索引
-    - Agents index: [`../../docs/INDEX-AGENTS.md`](../../docs/INDEX-AGENTS.md) — Agent索引
+    - **CLI reference**: [`../../docs/CLI-REFERENCE.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/CLI-REFERENCE.md) — 命令参考 (自动生成)
+    - **MCP index**: [`../../docs/INDEX-MCP.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-MCP.md) — 24 MCP 服务器 / 541 工具
+    - **Capability projection**: [`../../docs/generated/capability-registry.yaml`](https://github.com/starlink-awaken/omostation/blob/main/docs/generated/capability-registry.yaml) — generated read-only discovery view, not SSOT
+    - Workspace architecture: [`../../ARCHITECTURE.md`](https://github.com/starlink-awaken/omostation/blob/main/ARCHITECTURE.md)
+    - Layer placement: [`../../LAYER-INDEX.md`](https://github.com/starlink-awaken/omostation/blob/main/LAYER-INDEX.md)
+    - System index: [`../../docs/SYSTEM-INDEX.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/SYSTEM-INDEX.md) — 统一导航入口
+    - Projects index: [`../../docs/INDEX-PROJECTS.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-PROJECTS.md) — 项目索引
+    - Tools index: [`../../docs/INDEX-TOOLS.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-TOOLS.md) — 工具索引
+    - Knowledge index: [`../../docs/INDEX-KNOWLEDGE.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-KNOWLEDGE.md) — 知识索引
+    - Agents index: [`../../docs/INDEX-AGENTS.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-AGENTS.md) — Agent索引
 
     ## SSOT Rules
 

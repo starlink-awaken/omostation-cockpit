@@ -10,7 +10,7 @@ status: active
 # AGENTS.md — Cockpit
 
     > Scope: project-local developer guide for `cockpit`.
-    > Workspace rules live in [`../../AGENTS.md`](../../AGENTS.md); project metadata lives in [`../../docs/project-registry.yaml`](../../docs/project-registry.yaml).
+    > Workspace rules live in [`../../AGENTS.md`](https://github.com/starlink-awaken/omostation/blob/main/AGENTS.md); project metadata lives in [`../../docs/project-registry.yaml`](https://github.com/starlink-awaken/omostation/blob/main/docs/project-registry.yaml).
 
     ## Role
 
@@ -55,15 +55,15 @@ uv run ruff check "src/"
 
     ## SSOT Pointers
 
-    - Workspace architecture: [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md)
-    - Layer index: [`../../LAYER-INDEX.md`](../../LAYER-INDEX.md)
-    - Project metadata: [`../../docs/project-registry.yaml`](../../docs/project-registry.yaml)
-    - Runtime state: [`../../.omo/state/system.yaml`](../../.omo/state/system.yaml)
-    - System index: [`../../docs/SYSTEM-INDEX.md`](../../docs/SYSTEM-INDEX.md) — 统一导航入口
-    - Projects index: [`../../docs/INDEX-PROJECTS.md`](../../docs/INDEX-PROJECTS.md) — 项目索引
-    - Tools index: [`../../docs/INDEX-TOOLS.md`](../../docs/INDEX-TOOLS.md) — 工具索引
-    - Knowledge index: [`../../docs/INDEX-KNOWLEDGE.md`](../../docs/INDEX-KNOWLEDGE.md) — 知识索引
-    - Agents index: [`../../docs/INDEX-AGENTS.md`](../../docs/INDEX-AGENTS.md) — Agent索引
+    - Workspace architecture: [`../../ARCHITECTURE.md`](https://github.com/starlink-awaken/omostation/blob/main/ARCHITECTURE.md)
+    - Layer index: [`../../LAYER-INDEX.md`](https://github.com/starlink-awaken/omostation/blob/main/LAYER-INDEX.md)
+    - Project metadata: [`../../docs/project-registry.yaml`](https://github.com/starlink-awaken/omostation/blob/main/docs/project-registry.yaml)
+    - Runtime state: [`../../.omo/state/system.yaml`](https://github.com/starlink-awaken/omostation/blob/main/.omo/state/system.yaml)
+    - System index: [`../../docs/SYSTEM-INDEX.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/SYSTEM-INDEX.md) — 统一导航入口
+    - Projects index: [`../../docs/INDEX-PROJECTS.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-PROJECTS.md) — 项目索引
+    - Tools index: [`../../docs/INDEX-TOOLS.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-TOOLS.md) — 工具索引
+    - Knowledge index: [`../../docs/INDEX-KNOWLEDGE.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-KNOWLEDGE.md) — 知识索引
+    - Agents index: [`../../docs/INDEX-AGENTS.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/INDEX-AGENTS.md) — Agent索引
 
 ## Knowledge API 链路 (ADR-0294, 2026-08-01)
 
@@ -95,8 +95,8 @@ POST /api/knowledge/search → 网络解析 AGORA_HTTP_ENDPOINT/bos/resolve
 
 ### SSOT 决策
 
-- 架构决策: [`../../.omo/_knowledge/decisions/0294-knowledge-gateway-decoupling-and-event-pipeline.md`](../../.omo/_knowledge/decisions/0294-knowledge-gateway-decoupling-and-event-pipeline.md)
-- 操作手册: [`../../docs/architecture/knowledge-foundry-cron.md`](../../docs/architecture/knowledge-foundry-cron.md) §5
-- BOS 域越界登记: [`../../.omo/standards/bos-uri-domain-standard.md`](../../.omo/standards/bos-uri-domain-standard.md)
+- 架构决策: [`../../.omo/_knowledge/decisions/0294-knowledge-gateway-decoupling-and-event-pipeline.md`](https://github.com/starlink-awaken/omostation/blob/main/.omo/_knowledge/decisions/0294-knowledge-gateway-decoupling-and-event-pipeline.md)
+- 操作手册: [`../../docs/architecture/knowledge-foundry-cron.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/architecture/knowledge-foundry-cron.md) §5
+- BOS 域越界登记: [`../../.omo/standards/bos-uri-domain-standard.md`](https://github.com/starlink-awaken/omostation/blob/main/.omo/standards/bos-uri-domain-standard.md)
 
 > ⚠️ Producer 已规范为 `bos://memory/events/card_updated`；Consumer dual-accept 遗留 `bos://brain/events/card_updated`（ADR-0372 D5 / ADR-0294）。

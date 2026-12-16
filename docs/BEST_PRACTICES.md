@@ -24,7 +24,7 @@ owner: governance-team
 ## Security
 
 - Never commit secrets or credentials.
-- Report security issues privately per [`SECURITY.md`](SECURITY.md).
+- Report security issues privately per [`SECURITY.md`](../SECURITY.md)).
 - Review dependency updates for supply-chain risks.
 
 ## Operations
