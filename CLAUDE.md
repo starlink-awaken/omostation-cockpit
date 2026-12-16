@@ -17,8 +17,8 @@ status: active
 1. [`AGENTS.md`](AGENTS.md)
 2. [`README.md`](README.md) when present
 3. The source files and tests directly related to the task
-4. Workspace context in [`../../CLAUDE.md`](https://github.com/starlink-awaken/omostation/blob/main/CLAUDE.md) when the task crosses project boundaries
-5. System index in [`../../docs/SYSTEM-INDEX.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/SYSTEM-INDEX.md) for workspace navigation
+4. Workspace context in [`https://github.com/starlink-awaken/omostation/blob/main/CLAUDE.md`](https://github.com/starlink-awaken/omostation/blob/main/CLAUDE.md) when the task crosses project boundaries
+5. System index in [`https://github.com/starlink-awaken/omostation/blob/main/docs/SYSTEM-INDEX.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/SYSTEM-INDEX.md) for workspace navigation
 
 ## Project Role
 
@@ -47,7 +47,7 @@ uv run ruff check "src/"
 
 ```bash
 git status --short
-uv run --with "pyyaml" python "../../bin/ssot/doc-ssot-lint.py" --json
+uv run --with "pyyaml" python "https://github.com/starlink-awaken/omostation/blob/main/bin/ssot/doc-ssot-lint.py" --json
 ```
 
 Report the checks you actually ran and any pre-existing dirty state that remains.
