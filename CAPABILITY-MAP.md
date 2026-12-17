@@ -76,7 +76,7 @@
 
 ## CLI 命令清单
 
-> 完整命令参考见 [`CLI-REFERENCE.md`](https://github.com/starlink-awaken/omostation/blob/main/docs/CLI-REFERENCE.md) (分类分册: [`docs/cli/`](https://github.com/starlink-awaken/omostation/blob/main/docs/cli/))
+> 完整命令参考见 [`CLI-REFERENCE.md`](../../docs/CLI-REFERENCE.md) (分类分册: [`docs/cli/`](../../docs/cli/))
 
 | 命令 | 描述 |
 |------|------|
