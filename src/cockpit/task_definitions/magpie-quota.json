@@ -1,0 +1,10 @@
+{
+  "id": "magpie-quota",
+  "name": "Magpie配额刷新",
+  "prompt": "Read the Magpie quota projection and report the result without exposing credentials.\n\nSteps:\n1. Read GET http://127.0.0.1:3425/v1/magpie/quotas, or use ~/.local/bin/magpie quota --json with a bounded timeout.\n2. Report provider, remaining windows, reset times, and any unreadable entries.\n\nDo not call quota reset, account switch, provider mutation, or print keys.",
+  "tools": [
+    "terminal_run"
+  ],
+  "schedule": "0 * * * *",
+  "deliver": "origin"
+}

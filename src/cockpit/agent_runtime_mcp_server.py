@@ -71,7 +71,7 @@ def _authority_request_context(principal_authority: dict | None) -> dict | None:
 
 @mcp.tool()
 def run_task(task_name: str, binding_receipt: dict = None, principal_authority: dict = None) -> str:
-    """Run a predefined task by name (e.g. WF-005, codexbar-quota, daily-summary).
+    """Run a predefined task by name (e.g. WF-005, magpie-quota, daily-summary).
 
     Tasks are loaded from task_definitions/<name>.json.
     Effectful execution requires a verified capability binding receipt.

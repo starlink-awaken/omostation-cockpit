@@ -49,7 +49,7 @@ DEFAULT_COMPUTE_TOPOLOGY = [
     {"id": "local-mac", "label": "Local-Mac", "kind": "local", "role": "Cockpit / Agent host"},
     {"id": "macmini-ollama", "label": "MacMini (Ollama)", "kind": "local", "role": "Local inference"},
     {"id": "y7000p-lmstudio", "label": "Y7000P (LMStudio)", "kind": "local", "role": "GPU workstation"},
-    {"id": "cloud-cc-switch", "label": "Cloud (cc-switch)", "kind": "cloud", "role": "Remote provider relay"},
+    {"id": "cloud-magpie", "label": "Cloud (Magpie)", "kind": "cloud", "role": "Unified provider gateway"},
 ]
 
 PORT = int(os.environ.get("COCKPIT_DASHBOARD_PORT", "8090"))

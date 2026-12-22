@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import concurrent.futures
 import json
 import time
@@ -180,7 +181,10 @@ async def api_debt():
 @router.get("/api/compute", dependencies=_AUTH_DEPS)
 @router.get("/api/compute/status", dependencies=_AUTH_DEPS)
 async def api_compute():
-    return JSONResponse(content=load_compute())
+    # The legacy projection performs bounded loopback probes for Magpie and
+    # LM Studio. Keep those reads off the async event loop so dashboard health
+    # and governance routes remain responsive during a slow local probe.
+    return JSONResponse(content=await asyncio.to_thread(load_compute))
 
 
 @router.get("/api/e2e", dependencies=_AUTH_DEPS)

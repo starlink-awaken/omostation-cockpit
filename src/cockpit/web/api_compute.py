@@ -72,6 +72,23 @@ def get_aetherforge_env(workspace_root: Path) -> dict[str, str]:
     return env
 
 
+def resolve_compute_onboard_script(workspace_root: Path) -> Path | None:
+    """Locate the compute onboarding utility across supported workspace layouts.
+
+    Older workspaces mounted the utility directly under ``bin``.  The current
+    workspace keeps GAC utilities grouped under ``bin/gac``.  Preserve the old
+    location as the first choice so an explicitly mounted legacy capability
+    remains authoritative.
+    """
+    for candidate in (
+        workspace_root / "bin" / "gac-compute-onboard.py",
+        workspace_root / "bin" / "gac" / "gac-compute-onboard.py",
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 @router.get("/api/governance/compute/status")
 async def get_compute_status():
     """获取算力网格、LiteLLM 路由与凭据额度并网状态。"""
@@ -79,16 +96,20 @@ async def get_compute_status():
     if not root:
         raise HTTPException(status_code=503, detail="Compute workspace is unavailable.")
 
-    onboard_script = root / "bin" / "gac-compute-onboard.py"
-    if not onboard_script.is_file():
+    onboard_script = resolve_compute_onboard_script(root)
+    if onboard_script is None:
         raise HTTPException(status_code=503, detail="Compute onboarding capability is not mounted.")
 
-    # 运行 bin/gac-compute-onboard.py --json
-    cmd = [sys.executable, str(onboard_script), "--json"]
+    # 治理状态只需要 Magpie 的只读投影。完整 onboarding 还会探测
+    # LiteLLM/omlxc，并可能唤醒离线节点，不能在 HTTP 请求里同步执行。
+    cmd = [sys.executable, str(onboard_script), "--json", "--magpie-only"]
     env = get_aetherforge_env(root)
 
     try:
-        result = subprocess.run(
+        # Keep the async server responsive while the bounded local probe runs.
+        # The probe is read-only and remains independently time-limited.
+        result = await asyncio.to_thread(
+            subprocess.run,
             cmd,
             env=env,
             capture_output=True,

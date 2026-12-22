@@ -1,6 +1,8 @@
 """Tests for agent_runtime_cli.py"""
 
+import json
 import sys
+from pathlib import Path
 from unittest import mock
 
 # Pre-mock runtime dependencies before any import
@@ -30,6 +32,22 @@ from cockpit import agent_runtime_cli
 
 class TestCliMain:
     """agent_runtime_cli.cli_main() 测试"""
+
+    @pytest.fixture(autouse=True)
+    def isolate_runtime_adapter(self, monkeypatch):
+        """Keep this module independent from import order in the full suite.
+
+        Other dashboard tests may import the real runtime adapter before this
+        module is collected. Patch the CLI's already-bound seam explicitly so
+        these tests never invoke a real LLM provider or runtime engine.
+        """
+
+        monkeypatch.setattr(agent_runtime_cli, "setup_logging", _mock_runtime_config.setup_logging)
+        monkeypatch.setattr(agent_runtime_cli, "AGENT_RUNTIME_PORT", 8888)
+        monkeypatch.setattr(agent_runtime_cli, "DEFAULT_MODEL", "mock-model")
+        monkeypatch.setattr(agent_runtime_cli, "AgentRuntime", _mock_runtime_engine.AgentRuntime)
+        monkeypatch.setattr(agent_runtime_cli, "create_app", lambda: object())
+        monkeypatch.setattr(agent_runtime_cli, "log", _mock_runtime_config.log)
 
     def _run_with_args(self, args, runner_func=None):
         """Helper: run cli_main with mocked sys.argv"""
@@ -82,6 +100,15 @@ class TestCliMain:
                     except SystemExit:
                         pass
                     mock_agent_runtime.run_task.assert_called_once_with("from task def", tools_enabled=None)
+
+    def test_codexbar_compat_task_is_magpie_only(self):
+        """旧任务 ID 只能作为 Magpie 兼容入口，不能恢复旧脚本调用。"""
+        task_path = Path(__file__).parents[1] / "task_definitions" / "codexbar-quota.json"
+        task_def = json.loads(task_path.read_text())
+        prompt = task_def["prompt"]
+        assert "Magpie" in prompt
+        assert "_refresh_codexbar.py" not in prompt
+        assert "sqlite" not in prompt.lower()
 
     def test_task_file_not_found_exits(self):
         """--task 文件不存在时 sys.exit(1)"""
