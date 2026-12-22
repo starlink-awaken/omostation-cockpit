@@ -203,7 +203,7 @@ def infer_node(model: str, provider_name: str | None) -> dict[str, str]:
     if "lmstudio" in model_lower:
         return {"node_id": "y7000p-lmstudio", "node_label": "Y7000P (LMStudio)", "route_type": "local"}
     if any(key in model_lower for key in ("gpt", "claude", "deepseek", "gemini")) or "deepseek" in provider_lower:
-        return {"node_id": "cloud-cc-switch", "node_label": "Cloud (cc-switch)", "route_type": "cloud"}
+        return {"node_id": "cloud-magpie", "node_label": "Cloud (Magpie)", "route_type": "cloud"}
     return {"node_id": "local-mac", "node_label": "Local-Mac", "route_type": "local"}
 
 

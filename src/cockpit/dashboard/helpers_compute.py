@@ -13,6 +13,233 @@ m0 snapshot + http fetch + circuit breaker + cost estimation).
 
 from __future__ import annotations
 
+import json
+import os
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime
+from urllib.parse import urlsplit
+
+
+def _read_lmstudio_catalog() -> dict:
+    """Read LM Studio's local catalog without changing runtime state.
+
+    The catalog distinguishes files known to LM Studio from model instances
+    currently loaded by an engine.  A failed or malformed read is represented
+    in the returned status and never interrupts the dashboard's other sources.
+    """
+
+    base_url = os.environ.get("COCKPIT_LMSTUDIO_API_BASE_URL", "http://127.0.0.1:1234").rstrip("/")
+    endpoint = f"{base_url}/api/v1/models"
+    try:
+        parsed_endpoint = urlsplit(endpoint)
+        endpoint_host = parsed_endpoint.hostname
+    except ValueError:
+        endpoint_host = None
+        parsed_endpoint = None
+    if parsed_endpoint is None or parsed_endpoint.scheme not in {"http", "https"} or endpoint_host not in {
+        "127.0.0.1",
+        "localhost",
+        "::1",
+    }:
+        return {
+            "endpoint": endpoint,
+            "status": "blocked",
+            "observed_at": datetime.now(UTC).isoformat(),
+            "catalog_count": 0,
+            "loaded_count": 0,
+            "models": [],
+            "error": "non_loopback_endpoint",
+        }
+    try:
+        timeout_ms = int(os.environ.get("COCKPIT_LMSTUDIO_DISCOVERY_TIMEOUT_MS", "750"))
+    except ValueError:
+        timeout_ms = 750
+    timeout = max(timeout_ms, 1) / 1000
+    observed_at = datetime.now(UTC).isoformat()
+
+    try:
+        request = urllib.request.Request(  # noqa: S310
+            endpoint, headers={"Accept": "application/json"}, method="GET"
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError, json.JSONDecodeError, urllib.error.URLError) as exc:
+        return {
+            "endpoint": endpoint,
+            "status": "unreachable",
+            "observed_at": observed_at,
+            "catalog_count": 0,
+            "loaded_count": 0,
+            "models": [],
+            "error": type(exc).__name__,
+        }
+
+    raw_models = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(raw_models, list):
+        return {
+            "endpoint": endpoint,
+            "status": "invalid",
+            "observed_at": observed_at,
+            "catalog_count": 0,
+            "loaded_count": 0,
+            "models": [],
+            "error": "models_not_list",
+        }
+
+    models = []
+    loaded_count = 0
+    for raw_model in raw_models:
+        if not isinstance(raw_model, dict):
+            continue
+        model_id = raw_model.get("id") or raw_model.get("key") or raw_model.get("model_key") or raw_model.get("name")
+        if not model_id:
+            continue
+        loaded_instances = raw_model.get("loaded_instances")
+        loaded_instances = loaded_instances if isinstance(loaded_instances, list) else []
+        loaded_instances = [
+            instance for instance in loaded_instances if isinstance(instance, dict) and instance.get("id")
+        ]
+        is_loaded = bool(loaded_instances)
+        loaded_count += int(is_loaded)
+        models.append(
+            {
+                "model_id": str(model_id),
+                "status": "loaded" if is_loaded else "catalog",
+                "architecture": raw_model.get("architecture"),
+                "size_bytes": raw_model.get("size_bytes"),
+                "context_length": raw_model.get("context_length") or raw_model.get("max_context_length"),
+                "engine": raw_model.get("engine")
+                or (
+                    loaded_instances[0].get("engine")
+                    if loaded_instances and isinstance(loaded_instances[0], dict)
+                    else None
+                ),
+                "loaded_instance_count": len(loaded_instances),
+            }
+        )
+
+    return {
+        "endpoint": endpoint,
+        "status": "fresh",
+        "observed_at": observed_at,
+        "catalog_count": len(models),
+        "loaded_count": loaded_count,
+        "models": models,
+    }
+
+
+def _read_magpie_runtime() -> dict:
+    """Read Magpie's loopback catalog and quota projection.
+
+    Magpie is the active replacement for cc-switch and CodexBar.  This probe
+    is intentionally read-only and keeps catalog availability separate from
+    model loading or inference qualification.
+    """
+
+    base_url = os.environ.get("MAGPIE_BASE_URL", os.environ.get("MAGPIE_URL", "http://127.0.0.1:3425"))
+    base_url = base_url.rstrip("/")
+    try:
+        parsed = urlsplit(base_url)
+    except ValueError:
+        parsed = None
+    if (
+        parsed is None
+        or parsed.scheme not in {"http", "https"}
+        or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return {
+            "endpoint": base_url,
+            "status": "blocked",
+            "observed_at": datetime.now(UTC).isoformat(),
+            "catalog_count": 0,
+            "quota_count": 0,
+            "models": [],
+            "providers": [],
+            "error": "non_loopback_endpoint",
+            "replacements": {"cc-switch": "magpie", "codexbar": "magpie"},
+        }
+
+    try:
+        timeout_ms = int(os.environ.get("COCKPIT_MAGPIE_DISCOVERY_TIMEOUT_MS", "750"))
+    except ValueError:
+        timeout_ms = 750
+    timeout = max(timeout_ms, 1) / 1000
+    observed_at = datetime.now(UTC).isoformat()
+
+    def fetch(path: str) -> object:
+        request = urllib.request.Request(  # noqa: S310
+            f"{base_url}{path}", headers={"Accept": "application/json"}, method="GET"
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            return json.loads(response.read().decode("utf-8"))
+
+    try:
+        model_payload = fetch("/v1/models")
+        quota_payload = fetch("/v1/magpie/quotas?kept=1")
+    except (OSError, ValueError, json.JSONDecodeError, urllib.error.URLError, TimeoutError) as exc:
+        return {
+            "endpoint": base_url,
+            "status": "unreachable",
+            "observed_at": observed_at,
+            "catalog_count": 0,
+            "quota_count": 0,
+            "models": [],
+            "providers": [],
+            "error": type(exc).__name__,
+            "replacements": {"cc-switch": "magpie", "codexbar": "magpie"},
+        }
+
+    raw_models = model_payload.get("data") if isinstance(model_payload, dict) else None
+    raw_quotas = quota_payload.get("data") if isinstance(quota_payload, dict) else None
+    if not isinstance(raw_models, list) or not isinstance(raw_quotas, list):
+        return {
+            "endpoint": base_url,
+            "status": "invalid",
+            "observed_at": observed_at,
+            "catalog_count": 0,
+            "quota_count": 0,
+            "models": [],
+            "providers": [],
+            "error": "invalid_magpie_shape",
+            "replacements": {"cc-switch": "magpie", "codexbar": "magpie"},
+        }
+
+    models = []
+    for raw_model in raw_models:
+        if not isinstance(raw_model, dict) or not raw_model.get("id"):
+            continue
+        models.append(
+            {
+                "model_id": str(raw_model["id"]),
+                "status": "catalog",
+                "display_name": raw_model.get("display_name"),
+                "owned_by": raw_model.get("owned_by"),
+                "context_length": raw_model.get("context_length"),
+                "source": "magpie",
+                "inference_qualified": None,
+            }
+        )
+    providers = sorted(
+        {
+            str(row.get("provider"))
+            for row in raw_quotas
+            if isinstance(row, dict) and row.get("provider")
+        }
+    )
+    return {
+        "endpoint": base_url,
+        "status": "fresh",
+        "observed_at": observed_at,
+        "catalog_count": len(models),
+        "quota_count": len(raw_quotas),
+        "models": models,
+        "providers": providers,
+        "replacements": {"cc-switch": "magpie", "codexbar": "magpie"},
+    }
+
 # 注: load_compute 函数体内使用了 helpers.py 的 6 个共享 helper
 # (read_json_file, parse_timestamp, fetch_http, read_m0_snapshot,
 # estimate_cost, infer_node) + cockpit.dashboard.constants 中的常量 +
@@ -49,6 +276,8 @@ def load_compute() -> dict:
     selected_cloud_model = selected_provider.get("model") or "gpt-4o"
     circuit_broken = bool(provider_plane.get("circuit_broken", False))
     daily_budget = float(provider_plane.get("daily_budget", 100.0))
+    lmstudio_runtime = _read_lmstudio_catalog()
+    magpie_runtime = _read_magpie_runtime()
 
     records = []
     if LLM_COST_LOG_PATH.exists():
@@ -152,6 +381,10 @@ def load_compute() -> dict:
 
     topology = []
     active_node_ids = set(traffic_by_node)
+    if lmstudio_runtime["status"] == "fresh" and lmstudio_runtime["loaded_count"]:
+        active_node_ids.add("y7000p-lmstudio")
+    if magpie_runtime["status"] == "fresh":
+        active_node_ids.add("cloud-magpie")
     selected_node_id = infer_node(selected_provider.get("model", ""), provider_name).get("node_id")
     for node in DEFAULT_COMPUTE_TOPOLOGY:
         topology.append(
@@ -288,6 +521,16 @@ def load_compute() -> dict:
                 "calls_today": m.get("calls_today") if isinstance(m, dict) else None,
             }
         )
+    live_models = [
+        {
+            **model,
+            "source": "lmstudio_api",
+            # Loading proves presence only. Qualification requires a separate
+            # authorized inference smoke and must remain unknown here.
+            "inference_qualified": None,
+        }
+        for model in lmstudio_runtime["models"]
+    ]
     scheduled_tasks = provider_plane.get("scheduled_tasks") or []
 
     return {
@@ -323,6 +566,7 @@ def load_compute() -> dict:
             "quota_provider_count": provider_plane.get("quota_summary", {}).get("provider_count", 0),
             "quota_providers": quota_providers,
         },
+        "magpie": magpie_runtime,
         "topology": topology,
         "traffic_by_node": sorted(traffic_by_node.values(), key=lambda item: item["calls"], reverse=True),
         "recent_traffic": records[:10],
@@ -354,6 +598,12 @@ def load_compute() -> dict:
         "nodes": frontend_nodes,
         "quota": {"quota": frontend_quotas},
         "available_models": available_models_list,
+        "live_runtime": {
+            "lmstudio": lmstudio_runtime,
+            "magpie": magpie_runtime,
+            "loaded_models": [model for model in live_models if model["status"] == "loaded"],
+            "catalog_models": [model for model in live_models if model["status"] == "catalog"],
+        },
         "circuit_broken": circuit_broken,
         "daily_budget": daily_budget,
         "scheduled_tasks": scheduled_tasks,

@@ -1,7 +1,6 @@
 """Dashboard server 测试 — 端点路由/认证/CORS + loader 函数单元测试。"""
 
 import hashlib
-
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -154,7 +153,7 @@ class TestDashboardLoaders:
         cost_path.write_text(
             "\n".join(
                 [
-                    '{"model":"gpt-4o","provider":"openai","input_tokens":1000,"output_tokens":500,"timestamp":"2026-06-15T08:00:00Z","node_id":"cloud-cc-switch","node_label":"Cloud (cc-switch)","route_type":"cloud","latency_ms":1800.5,"tokens_per_second":833.1}',
+                    '{"model":"gpt-4o","provider":"openai","input_tokens":1000,"output_tokens":500,"timestamp":"2026-06-15T08:00:00Z","node_id":"cloud-magpie","node_label":"Cloud (Magpie)","route_type":"cloud","latency_ms":1800.5,"tokens_per_second":833.1}',
                     '{"model":"ollama/qwen3","provider":"ollama","input_tokens":100,"output_tokens":50,"timestamp":"2026-06-14T08:00:00Z","node_id":"macmini-ollama","node_label":"MacMini (Ollama)","route_type":"local","latency_ms":250.0,"tokens_per_second":600.0}',
                 ]
             ),
@@ -166,7 +165,7 @@ selected_provider:
   name: DeepSeek
   model: gpt-4o
   base_url: https://example.test
-  source: cc-switch
+  source: magpie
   is_healthy: true
 quota_summary:
   provider_count: 1
@@ -208,8 +207,8 @@ quota_summary:
         assert result["traffic_by_node"][0]["calls"] == 1
         assert result["traffic_by_node"][0]["latency_ms_avg"] in (1800.5, 250.0)
         assert len(result["recent_traffic"]) == 2
-        assert result["recent_traffic"][0]["node_label"] == "Cloud (cc-switch)"
-        assert any(item["label"] == "Cloud (cc-switch)" for item in result["topology"])
+        assert result["recent_traffic"][0]["node_label"] == "Cloud (Magpie)"
+        assert any(item["label"] == "Cloud (Magpie)" for item in result["topology"])
 
     def test_load_debt_no_omo_dir(self, monkeypatch):
         monkeypatch.setattr(

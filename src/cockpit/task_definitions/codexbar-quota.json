@@ -1,7 +1,7 @@
 {
   "id": "codexbar-quota",
-  "name": "CodexBar配额刷新",
-  "prompt": "Run the CodexBar quota refresh script and report the result.\n\nSteps:\n1. Run: cd ~/Workspace/SharedBrain && python3 organs/D_Execution/organs/llm/_refresh_codexbar.py\n2. Report the output as-is (it contains the status summary).\n\nOutput the result directly — no extra formatting needed.",
+  "name": "配额刷新兼容入口（已迁移到Magpie）",
+  "prompt": "Compatibility alias. Read the Magpie quota projection and report the result without exposing credentials. Do not execute CodexBar, reset quota, switch accounts, mutate providers, or print keys.",
   "tools": [
     "terminal_run"
   ],
