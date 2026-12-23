@@ -1,7 +1,7 @@
 ---
 type: ssot
 last_updated: 2026-09-04
-last-reviewed: 2026-09-18
+last-reviewed: 2026-12-23
 owner: governance-team
 lifecycle: entry
 status: active
@@ -43,6 +43,8 @@ uv run ruff check "src/"
 - `src/cockpit/agent_runtime_mcp_server.py`
 
 ## Gotchas
+
+- Dependabot 语言依赖分组仅含 minor/patch（`update-types`），跨大版本单独开 PR；`groups` 配 `patterns: ["*"]` 会绕过 `ignore` 的 semver-major 限制。
 
 - `测试主目录在 src/cockpit/tests/，不要默认写到根 tests/。`
 - `Web/API 入口保持 L3 收敛，新入口先更新边界与端口注册表。`
