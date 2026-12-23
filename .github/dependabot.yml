@@ -38,3 +38,13 @@ updates:
       - dependency-name: "rich"
         update-types:
           - "version-update:semver-major"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "chore(ci)"
