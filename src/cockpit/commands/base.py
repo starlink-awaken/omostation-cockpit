@@ -406,7 +406,7 @@ def _status_services() -> list[tuple[str, str, str | None, str, str]]:
     sse_url = os.environ.get("AGORA_SSE_ENDPOINT", f"http://localhost:{sse_port}")
     kos_url = os.environ.get("KOS_ENDPOINT", f"http://localhost:{kos_port}")
     return [
-        ("Agora SSE", f":{sse_port}", "agora", f"{sse_url}/health", "MCP SSE 网关 (bos:// 路由)"),
+        ("Agora SSE", f":{sse_port}", "agora", f"{sse_url.rstrip('/')}/readyz", "MCP SSE 网关 (bos:// 路由)"),
         ("KOS", f":{kos_port}", None, f"{kos_url}/health", "知识检索系统 REST API"),
     ]
 
