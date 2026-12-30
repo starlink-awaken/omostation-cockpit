@@ -102,3 +102,11 @@ def test_transport_offline_is_not_empty():
     with http_client(offline) as client:
         assert client.get("/api/kos/health").status_code == 503
         assert client.get("/api/kos/search?q=test&zone=alpha").status_code == 503
+
+
+def test_cli_missing_service_reports_real_web_entrypoint(capsys):
+    with patch.object(knowledge, "_kos_health", return_value=(None, None)):
+        assert knowledge.cmd_knowledge_status(argparse.Namespace()) == 1
+    output = capsys.readouterr().out
+    assert "uvicorn kos.web.app:app" in output
+    assert "kos web" not in output

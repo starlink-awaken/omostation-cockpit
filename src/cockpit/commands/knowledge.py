@@ -156,7 +156,8 @@ def cmd_knowledge_status(args: argparse.Namespace) -> int:
             console.print(f"[yellow]⚠️ KOS 服务可达，但索引未就绪 ({KOS_API_URL})[/yellow]")
         else:
             console.print(f"[red]❌ KOS 服务不可用或就绪契约不兼容 ({KOS_API_URL})[/red]")
-            console.print("[dim]   启动: cd projects/knowledge/kairon/packages/kos && uv run kos web[/dim]")
+            console.print("[dim]   本机启动（使用已安装 KOS Web 依赖的 Python）:[/dim]")
+            console.print("[dim]   python -m uvicorn kos.web.app:app --host 127.0.0.1 --port 8766[/dim]")
         return 1
 
     assert isinstance(health, dict)
