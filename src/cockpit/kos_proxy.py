@@ -15,7 +15,7 @@ Usage:
     init_kos_routes(app)
 
 Environment:
-    KOS_API_URL = http://localhost:8765  (KOS REST API)
+    KOS_API_URL = http://localhost:8766  (KOS REST API)
     KOS_MCP_URL = http://localhost:8765  (KOS MCP Server)
 """
 
@@ -32,6 +32,34 @@ KOS_API_URL = os.environ.get("KOS_API_URL", "http://localhost:8766")
 KOS_MCP_URL = os.environ.get("KOS_MCP_URL", "http://localhost:8765")
 
 _client: httpx.AsyncClient | None = None
+
+
+def kos_health_identity(data: object) -> bool:
+    """A generic version or HTTP 200 is not a KOS v1 readiness identity."""
+    return (
+        isinstance(data, dict) and data.get("service") == "kos"
+        and data.get("api_version") == "v1"
+        and isinstance(data.get("version"), str) and bool(data["version"])
+    )
+
+
+def kos_health_ready(data: object) -> bool:
+    if not kos_health_identity(data) or not isinstance(data, dict):
+        return False
+    checks = data.get("checks")
+    if not isinstance(checks, dict):
+        return False
+    integrity, schema, documents = (checks.get(k) for k in ("integrity", "index_schema", "document_count"))
+    if not (isinstance(integrity, dict) and isinstance(schema, dict) and isinstance(documents, dict)):
+        return False
+    count = documents.get("count")
+    return (
+        data.get("ready") is True and data.get("status") == "healthy"
+        and integrity.get("status") == schema.get("status") == "pass"
+        and documents.get("status") in {"pass", "warn"}
+        and type(count) is int and count >= 0
+        and data.get("data_state") == ("empty" if count == 0 else "populated")
+    )
 
 
 def _get_client() -> httpx.AsyncClient:
@@ -82,12 +110,26 @@ def init_kos_routes(app):
     from fastapi import HTTPException
 
     @app.get("/api/kos/search")
-    async def kos_search(q: str, mode: str = "hybrid", limit: int = 10):
-        """搜索知识库。"""
+    async def kos_search(q: str, mode: str = "hybrid", limit: int = 10, zone: str | None = None):
+        """Preserve explicitly scoped queries; never return an unrelated zone."""
         params = {"q": q, "mode": mode, "limit": limit}
-        result = await _kos_rest_call("GET", f"/api/v1/search?{_url_encode_params(params)}")
-        if "error" in result:
-            raise HTTPException(status_code=503, detail=result["error"])
+        if zone is not None:
+            if not zone.strip():
+                raise HTTPException(status_code=422, detail="zone must not be blank")
+            params["zone"] = zone
+        try:
+            response = await _get_client().get(f"/api/v1/search?{_url_encode_params(params)}")
+            if response.status_code in {400, 422}:
+                raise HTTPException(status_code=response.status_code, detail="KOS rejected search parameters")
+            if response.status_code != 200:
+                raise HTTPException(status_code=503, detail="KOS search unavailable")
+            result = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail="KOS search unavailable") from exc
+        if not isinstance(result, dict) or "error" in result or not isinstance(result.get("results"), list):
+            raise HTTPException(status_code=502, detail="Invalid KOS search response")
+        if zone is not None and any(not isinstance(row, dict) or row.get("zone") != zone for row in result["results"]):
+            raise HTTPException(status_code=502, detail="KOS scoped search response mismatch")
         return result
 
     @app.get("/api/kos/suggest")
@@ -126,11 +168,22 @@ def init_kos_routes(app):
 
     @app.get("/api/kos/health")
     async def kos_health():
-        """健康检查。"""
-        result = await _kos_rest_call("GET", "/api/v1/health")
-        if "error" in result:
-            raise HTTPException(status_code=503, detail=result["error"])
-        return result
+        """Propagate typed readiness; do not turn upstream errors into healthy."""
+        from fastapi.responses import JSONResponse
+
+        try:
+            response = await _get_client().get("/api/v1/health")
+            result = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail="KOS health unavailable") from exc
+        if not kos_health_identity(result):
+            raise HTTPException(status_code=503, detail="KOS readiness identity unavailable")
+        if response.status_code == 200 and kos_health_ready(result):
+            return JSONResponse(content=result)
+        return JSONResponse(
+            content={**result, "ready": False, "status": "error", "data_state": "unavailable"},
+            status_code=503,
+        )
 
     @app.get("/api/kos/clusters")
     async def kos_clusters(q: str, limit: int = 10):
