@@ -15,7 +15,9 @@ import argparse
 import json
 import os
 from urllib import request as urlrequest
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
+
+from cockpit.kos_proxy import kos_health_identity, kos_health_ready
 
 from .base import _get_console, _get_err, _panel
 
@@ -29,33 +31,31 @@ def _safe_urlopen(url: str, timeout: float = 5.0):
     return urlrequest.urlopen(url, timeout=timeout)  # noqa: S310
 
 
-def _kos_available() -> bool:
-    """探测 KOS REST API 是否在线 (且确实是 KOS, 非 runtime 抢端口)."""
+def _kos_health() -> tuple[int | None, object]:
+    """Read the canonical v1 readiness endpoint, including typed HTTP 503."""
     try:
         with _safe_urlopen(f"{KOS_API_URL}/api/v1/health", timeout=2.0) as resp:
-            if resp.status != 200:
-                return False
-            import json as _json
+            return resp.status, json.loads(resp.read().decode("utf-8", errors="replace"))
+    except HTTPError as exc:
+        try:
+            return exc.code, json.loads(exc.read().decode("utf-8", errors="replace"))
+        except (OSError, ValueError):
+            return exc.code, None
+    except (URLError, OSError, ValueError):
+        return None, None
 
-            data = _json.loads(resp.read().decode("utf-8", errors="replace"))
-            # KOS 健康响应有 status/version 字段; runtime 抢端口时返回 {"agents":0,"nodes":0}
-            return bool(data.get("version") or data.get("documents") is not None or data.get("indexed"))
-    except (URLError, OSError, ValueError, KeyError):
-        return False
+
+def _kos_available() -> bool:
+    """KOS v1 is usable, not merely reachable."""
+    code, data = _kos_health()
+    return code == 200 and kos_health_ready(data)
 
 
 def _kos_port_conflict() -> str | None:
-    """若端口被非 KOS 服务占用, 返回占用者信息 (帮助诊断)."""
-    try:
-        with _safe_urlopen(f"{KOS_API_URL}/health", timeout=2.0) as resp:
-            if resp.status == 200:
-                import json as _json
-
-                data = _json.loads(resp.read().decode("utf-8", errors="replace"))
-                if not (data.get("version") or data.get("documents") is not None):
-                    return f"端口被非 KOS 服务占用 (响应: {data})"
-    except (URLError, OSError, ValueError):
-        pass
+    """Do not confuse a real but unready KOS with a different service."""
+    code, data = _kos_health()
+    if code == 200 and not kos_health_identity(data):
+        return "端口响应不符合 KOS v1 就绪契约 (可能为其他服务或旧版 KOS)"
     return None
 
 
@@ -89,6 +89,7 @@ def cmd_knowledge_search(args: argparse.Namespace) -> int:
         try:
             import sys
             from pathlib import Path
+
             from cockpit.env_resolver import get_workspace_root
 
             # Auto-locate workspace projects/knowledge/src
@@ -149,24 +150,23 @@ def cmd_knowledge_status(args: argparse.Namespace) -> int:
     """cockpit knowledge status — KOS 服务健康状态."""
     console = _get_console()
 
-    if not _kos_available():
-        console.print(f"[red]❌ KOS 服务离线 ({KOS_API_URL})[/red]")
-        console.print("[dim]   启动: cd projects/knowledge/kairon/packages/kos && uv run kos serve[/dim]")
+    code, health = _kos_health()
+    if code != 200 or not kos_health_ready(health):
+        if kos_health_identity(health):
+            console.print(f"[yellow]⚠️ KOS 服务可达，但索引未就绪 ({KOS_API_URL})[/yellow]")
+        else:
+            console.print(f"[red]❌ KOS 服务不可用或就绪契约不兼容 ({KOS_API_URL})[/red]")
+            console.print("[dim]   启动: cd projects/knowledge/kairon/packages/kos && uv run kos web[/dim]")
         return 1
 
-    try:
-        with _safe_urlopen(f"{KOS_API_URL}/health", timeout=5.0) as resp:
-            health = json.loads(resp.read().decode("utf-8"))
-    except (URLError, OSError, json.JSONDecodeError) as exc:
-        _get_err().print(f"[red]❌ 获取 KOS 健康状态失败: {exc}[/red]")
-        return 1
+    assert isinstance(health, dict)
 
     console.print(
         _panel(
             f"[bold green]✅ KOS 服务在线[/bold green]\n"
             f"端点: {KOS_API_URL}\n"
             f"状态: {health.get('status', 'unknown')}\n"
-            f"版本: {health.get('version', 'unknown')}",
+            f"版本: {health.get('version', 'unknown')} · 数据: {health.get('data_state', 'unknown')}",
             "green",
         )
     )
