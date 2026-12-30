@@ -58,6 +58,12 @@ jobs:
             tests/test_personal_feedback_boundaries.py \
             -q --tb=short
 
+      - name: KOS HTTP readiness and explicit zone regression
+        run: |
+          PYTHONPATH=src uv run --no-project \
+            --with pytest --with fastapi --with httpx --with pydantic --with pyyaml --with rich \
+            pytest src/cockpit/tests/test_kos_http_contract.py -q --tb=short
+
   security:
     runs-on: ubuntu-latest
     steps:
