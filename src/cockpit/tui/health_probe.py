@@ -9,7 +9,9 @@ cockpit.tui.health_probe — TUI 系统健康探针与连通度检测 (Phase 2)
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import socket
 import urllib.request
 from typing import TypedDict
@@ -35,8 +37,22 @@ def check_port_open(host: str, port: int, timeout: float = 0.35) -> bool:
 
 
 def check_agora_health() -> bool:
-    """检测 Agora 是否在线 (常见默认监听在 8090 / 8000)."""
-    return check_port_open("localhost", 8090) or check_port_open("localhost", 8000)
+    """Only the configured Agora gateway with typed readiness can be green."""
+    port = os.environ.get("AGORA_MCP_SSE_PORT", "7431")
+    endpoint = os.environ.get("AGORA_SSE_ENDPOINT", f"http://localhost:{port}").rstrip("/")
+    try:
+        with urllib.request.urlopen(f"{endpoint}/readyz", timeout=0.4) as response:
+            if response.status != 200:
+                return False
+            result = json.loads(response.read(65536))
+        return (
+            isinstance(result, dict)
+            and result.get("service") == "agora-mcp"
+            and result.get("status") == "ready"
+            and result.get("ready") is True
+        )
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def check_kos_health() -> bool:
