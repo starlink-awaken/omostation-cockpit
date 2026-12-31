@@ -107,6 +107,8 @@ def project(data, *, expected_head, expected_script, now):
         return _empty("INVALID_AUTHORITY_OR_SCHEMA", "INVALID")
     if data["provenance"] != {"source_head": expected_head, "script_sha256": expected_script}:
         return _empty("PRODUCER_IDENTITY_MISMATCH")
+    if not isinstance(now, datetime) or now.tzinfo is None:
+        return _empty("CLOCK_NOT_VERIFIED")
     generated = _time(data["generated_at"])
     if generated is None or generated > now:
         return _empty("INVALID_GENERATED_AT", "INVALID")
@@ -198,10 +200,11 @@ def read(env=None, now=None):
                 parent = os.open(component, directory_flags, dir_fd=parent)
                 stack.callback(os.close, parent)
             fd = os.open(RELATIVE[-1], os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0), dir_fd=parent)
-            with os.fdopen(fd, "rb") as stream:
-                before = os.fstat(fd)
-                if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_BYTES:
-                    return _empty("INPUT_UNSAFE")
+            stack.callback(os.close, fd)
+            before = os.fstat(fd)
+            if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_BYTES:
+                return _empty("INPUT_UNSAFE")
+            with os.fdopen(fd, "rb", closefd=False) as stream:
                 raw = stream.read(MAX_BYTES + 1)
                 after = os.fstat(fd)
                 if (

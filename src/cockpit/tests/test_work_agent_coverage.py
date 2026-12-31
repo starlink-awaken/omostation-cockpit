@@ -153,3 +153,12 @@ def test_existing_health_score_and_quality_not_affected(monkeypatch):
     assert d["health_score"] == 100 and d["data_quality"] == "partial"
     assert d["external_observations"]["work_agent_coverage"]["state"] == "OBSERVED"
     assert "work_agent_coverage" not in d["observations"]
+
+
+def test_nonregular_input_and_unverified_clock(tmp_path):
+    location = tmp_path.joinpath(*c.RELATIVE)
+    location.mkdir(parents=True)
+    for _ in range(3):
+        result = c.read(configured(tmp_path), NOW)
+        assert result["reason"] == "INPUT_UNSAFE" and result["state"] == "NOT_MEASURED"
+    assert project(envelope(), NOW.replace(tzinfo=None))["reason"] == "CLOCK_NOT_VERIFIED"
