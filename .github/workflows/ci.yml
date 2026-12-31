@@ -93,6 +93,22 @@ jobs:
           PYTHONPATH=src uv run --no-project --with pytest --with fastapi --with httpx --with pyyaml \
             pytest src/cockpit/tests/test_knowledge_indexer_lifecycle.py -q --tb=short
 
+      - name: Hermetic Panorama and surface presentation contracts
+        run: |
+          export WORKSPACE_ROOT="$RUNNER_TEMP/cockpit-contract-root" WORKSPACE="$RUNNER_TEMP/cockpit-contract-root"
+          export OMOSTATION_STATE_ROOT="$RUNNER_TEMP/cockpit-contract-state"
+          mkdir -p "$WORKSPACE_ROOT" "$OMOSTATION_STATE_ROOT"
+          PYTHONPATH=src uv run --no-project --with pytest --with fastapi --with httpx --with pyyaml --with rich --with textual \
+            pytest src/cockpit/tests/test_panorama_adapter.py tests/test_surface_protocol.py tests/test_surface_manifest.py -q --tb=short
+
+      - name: Hermetic code-root and dashboard configuration contracts
+        run: |
+          export WORKSPACE_ROOT="$RUNNER_TEMP/cockpit-contract-root" WORKSPACE="$RUNNER_TEMP/cockpit-contract-root"
+          export OMOSTATION_STATE_ROOT="$RUNNER_TEMP/cockpit-contract-state"
+          mkdir -p "$WORKSPACE_ROOT" "$OMOSTATION_STATE_ROOT"
+          PYTHONPATH=src uv run --no-project --with pytest --with fastapi --with httpx --with pyyaml --with rich --with textual \
+            pytest src/cockpit/tests/test_compat.py src/cockpit/tests/test_dashboard_constants.py -q --tb=short
+
       - name: Passive Work-Agent coverage contract
         run: |
           PYTHONPATH=src uv run --no-project --with pytest --with fastapi --with httpx --with pyyaml --with rich \
