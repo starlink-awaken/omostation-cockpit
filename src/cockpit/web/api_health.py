@@ -9,6 +9,7 @@ Routes:
 from __future__ import annotations
 
 import json
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 from fastapi import APIRouter
 
 from cockpit.compat import WORKSPACE_ROOT
+from cockpit.env_resolver import get_state_root
 
 router = APIRouter()
 
@@ -69,9 +71,9 @@ def read_runtime_services() -> list[dict]:
 
 
 def is_active_service(service: dict) -> bool:
-    if service.get("port_listening") is True:
-        return True
-    return service.get("status") in {"running", "active", "idle", "configured"} and service.get("health") not in {
+    if type(service.get("port_listening")) is bool:
+        return service["port_listening"]
+    return service.get("status") in {"running", "active", "idle"} and service.get("health") not in {
         "unhealthy",
         "error",
         "unreachable",
@@ -79,68 +81,109 @@ def is_active_service(service: dict) -> bool:
 
 
 def read_active_task_count() -> int | None:
-    """Read the canonical OMO active queue; L4 signals are not task counts."""
-    active_dir = WORKSPACE_DIR / ".omo" / "tasks" / "active"
+    """Count physical active-queue entries in the configured state plane, not checkout code."""
     try:
-        if not active_dir.is_dir():
-            return None
-        return sum(1 for path in active_dir.glob("*.yaml") if path.is_file())
-    except OSError:
+        root = get_state_root(WORKSPACE_DIR).resolve(strict=True)
+        parent = root
+        for part in (".omo", "tasks", "active"):
+            current = (parent / part).resolve(strict=True)
+            if not current.is_dir() or not current.is_relative_to(parent):
+                return None
+            parent = current
+        count = 0
+        for entry in parent.iterdir():
+            if entry.suffix != ".yaml":
+                continue
+            resolved = entry.resolve(strict=True)
+            if not resolved.is_relative_to(root):
+                return None
+            if stat.S_ISREG(resolved.stat().st_mode):
+                count += 1
+        return count
+    except (OSError, RuntimeError, ValueError):
         return None
 
 
+def _count(value: object) -> int | None:
+    return value if type(value) is int and value >= 0 else None
+
+
+def _observation(source: str, value: object) -> dict:
+    return {"state": "observed" if value is not None else "unavailable", "source": source, "value": value}
+
+
+def _l4_freshness(payload: object) -> int | None:
+    """A complete observed document-domain denominator, never total system domains."""
+    if not isinstance(payload, dict) or payload.get("schema") != "l4-health-observation/v1":
+        return None
+    coverage = payload.get("coverage")
+    if not isinstance(coverage, dict) or coverage.get("complete") is not True or payload.get("data_quality") != "live":
+        return None
+    observed = _count(coverage.get("observed_document_domains"))
+    declared = _count(coverage.get("declared_document_domains"))
+    missing = _count(coverage.get("unobserved_document_domains"))
+    healthy = _count(payload.get("healthy_count"))
+    if not observed or declared != observed or missing != 0 or healthy is None or healthy > observed:
+        return None
+    return int(healthy / observed * 100)
+
+
 @router.get("/api/health/summary")
-async def get_health_summary():
-    """获取系统健康概览。"""
-    # 获取 L4 域健康数据
+def get_health_summary():
+    """Read-only observation; nullable per-metric evidence accompanies legacy numbers."""
+    # Synchronous endpoint lets FastAPI offload existing blocking probes rather than block its event loop.
     l4_data = run_l4_script("health_monitor.py", ["--output", "json"])
-
-    # 获取真实运行探针；L4 信号不是服务数量，不能互相替代。
-    services_data = run_l4_script("signal_analysis.py", ["--hours", "24", "--output", "json"])
+    signals_data = run_l4_script("signal_analysis.py", ["--hours", "24", "--output", "json"])
     runtime_services = read_runtime_services()
+    reasons: list[str] = []
 
-    # 计算健康概览。任何缺失的数据源都显式降级，不返回伪造的满分。
-    active_services = sum(1 for service in runtime_services if is_active_service(service))
-    total_services = len(runtime_services)
-    health_score = round(active_services / total_services * 100) if total_services else 0
+    service_count = None
+    if runtime_services:
+        service_count = {"active": sum(1 for service in runtime_services if is_active_service(service)),
+                         "total": len(runtime_services)}
+    else:
+        reasons.append("runtime service probe unavailable")
+
+    health_score = _l4_freshness(l4_data)
+    health_source = "l4_document_freshness"
+    if health_score is None:
+        reasons.append("L4 health_monitor.py unavailable" if not l4_data else "L4 document observation incomplete")
+        if service_count is not None:
+            health_score = round(service_count["active"] / service_count["total"] * 100)
+            health_source = "runtime_service_ratio"
+
+    # signal_analysis currently emits signals, not request counts. Do not infer zero traffic.
+    today_requests = None
+    if isinstance(signals_data, dict):
+        today_requests = _count(signals_data.get("today_requests", signals_data.get("request_count")))
+    if today_requests is None:
+        reasons.append("L4 request count unavailable")
+
     active_tasks = read_active_task_count()
-    active_tasks_source = "omo" if active_tasks is not None else "unavailable"
-    today_requests = 0
-    degraded_reasons: list[str] = []
-
-    if l4_data:
-        # 从 L4 健康数据计算健康分数
-        healthy_count = l4_data.get("healthy_count", 0)
-        total_domains = l4_data.get("total_domains", 1)
-        health_score = int(healthy_count / total_domains * 100) if total_domains > 0 else 100
-
-        # L4 domains and their signals remain diagnostic only; task count comes from OMO.
-    else:
-        degraded_reasons.append("L4 health_monitor.py unavailable")
-
-    if services_data:
-        # 从信号分析获取服务状态
-        today_requests = int(services_data.get("today_requests") or services_data.get("request_count") or 0)
-    else:
-        degraded_reasons.append("L4 signal_analysis.py unavailable")
-
-    if not runtime_services:
-        degraded_reasons.append("runtime service probe unavailable")
     if active_tasks is None:
-        active_tasks = 0
+        reasons.append("OMO active queue unavailable")
 
-    sources_available = sum(bool(source) for source in (l4_data, services_data, runtime_services))
-    data_quality = "complete" if sources_available == 3 else "partial" if sources_available else "unavailable"
-
+    observations = {
+        "health_score": _observation(health_source, health_score),
+        "active_services": _observation("runtime_service_probe", service_count),
+        "active_tasks": _observation("omo_active_queue", active_tasks),
+        "today_requests": _observation("l4_request_count", today_requests),
+        "health_score_change": _observation("unmeasured", None),
+        "today_requests_change": _observation("unmeasured", None),
+    }
+    observed = sum(item["state"] == "observed" for key, item in observations.items() if not key.endswith("_change"))
+    quality = "unavailable" if observed == 0 else "partial" if reasons else "complete"
+    # Retain numeric legacy fields until all consumers migrate; observations are authoritative.
     return {
-        "health_score": health_score,
+        "health_score": health_score if health_score is not None else 0,
         "health_score_change": 0,
-        "active_services": active_services,
-        "total_services": total_services,
-        "active_tasks": active_tasks,
-        "active_tasks_source": active_tasks_source,
-        "today_requests": today_requests,
+        "active_services": service_count["active"] if service_count is not None else 0,
+        "total_services": service_count["total"] if service_count is not None else 0,
+        "active_tasks": active_tasks if active_tasks is not None else 0,
+        "active_tasks_source": "omo" if active_tasks is not None else "unavailable",
+        "today_requests": today_requests if today_requests is not None else 0,
         "today_requests_change": 0,
-        "data_quality": data_quality,
-        "degraded_reasons": degraded_reasons,
+        "data_quality": quality,
+        "degraded_reasons": reasons,
+        "observations": observations,
     }

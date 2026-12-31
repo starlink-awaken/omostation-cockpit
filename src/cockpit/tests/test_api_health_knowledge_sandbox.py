@@ -30,11 +30,14 @@ class TestHealthSummary:
     """Cover api_health.py:79-131 (get_health_summary endpoint)."""
 
     def test_health_summary_complete(self, client):
-        l4_data = {"healthy_count": 8, "total_domains": 10, "domains": [{"signal_count": 5}]}
+        l4_data = {"schema": "l4-health-observation/v1", "healthy_count": 8, "total_domains": 10,
+                   "data_quality": "live", "coverage": {"complete": True, "observed_document_domains": 10,
+                   "declared_document_domains": 10, "unobserved_document_domains": 0}}
         services_data = {"today_requests": 42}
 
         with (
             patch.object(api_health, "run_l4_script", side_effect=[l4_data, services_data]),
+            patch.object(api_health, "read_active_task_count", return_value=0),
             patch.object(
                 api_health,
                 "read_runtime_services",
@@ -58,6 +61,7 @@ class TestHealthSummary:
     def test_health_summary_degraded(self, client):
         with (
             patch.object(api_health, "run_l4_script", side_effect=[None, None]),
+            patch.object(api_health, "read_active_task_count", return_value=None),
             patch.object(api_health, "read_runtime_services", return_value=[]),
         ):
             resp = client.get("/api/health/summary")
@@ -65,10 +69,12 @@ class TestHealthSummary:
         assert resp.status_code == 200
         data = resp.json()
         assert data["data_quality"] == "unavailable"
-        assert len(data["degraded_reasons"]) == 3
+        assert len(data["degraded_reasons"]) == 4
 
     def test_health_summary_partial(self, client):
-        l4_data = {"healthy_count": 5, "total_domains": 10, "domains": []}
+        l4_data = {"schema": "l4-health-observation/v1", "healthy_count": 5, "total_domains": 10,
+                   "data_quality": "live", "coverage": {"complete": True, "observed_document_domains": 10,
+                   "declared_document_domains": 10, "unobserved_document_domains": 0}}
 
         with (
             patch.object(api_health, "run_l4_script", side_effect=[l4_data, None]),

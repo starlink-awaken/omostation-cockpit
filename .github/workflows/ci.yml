@@ -82,6 +82,15 @@ jobs:
             --with pytest --with fastapi --with httpx --with pydantic --with pyyaml --with rich --with psutil --with python-multipart \
             pytest src/cockpit/tests/test_optional_router_startup.py -q --tb=short
 
+
+      - name: Health summary evidence and explicit state-root regression
+        run: |
+          PYTHONPATH=src uv run --no-project \
+            --with pytest --with fastapi --with httpx --with pydantic --with pyyaml --with rich --with psutil --with python-multipart \
+            pytest src/cockpit/tests/test_health_observation_contract.py \
+              src/cockpit/tests/test_api_health.py \
+              src/cockpit/tests/test_api_health_knowledge_sandbox.py::TestHealthSummary -q --tb=short
+
       - name: Agora typed readiness consumer regression
         run: |
           PYTHONPATH=src uv run --no-project --with pytest --with rich \
