@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import tempfile
 from pathlib import Path
 
@@ -193,22 +194,33 @@ def test_family_hub_manifest_validity() -> None:
     assert len(envelopes) >= 3
 
 
-@pytest.mark.asyncio
-async def test_tui_app_renders_extension_cards() -> None:
+def test_tui_app_renders_extension_cards(monkeypatch) -> None:
     pytest.importorskip("textual")
-    from cockpit.tui.app import CardDeck, SovereignCockpitApp
+    from cockpit.tui import app as app_module
 
-    ExtensionRegistry.default().clear()
     manifest = parse_manifest_dict(VALID_MANIFEST_DICT)
-    ExtensionRegistry.default().register(manifest)
+    registry = ExtensionRegistry()
+    registry.register(manifest)
+    monkeypatch.setattr(ExtensionRegistry, "_instance", registry)
 
-    app = SovereignCockpitApp()
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        deck = app.query_one(CardDeck)
-        assert len(deck.envelopes) >= 3
-        ext_titles = [e.title for e in deck.envelopes]
-        assert "核心指标" in ext_titles
-        assert "任务列表" in ext_titles
-        assert "操作面板" in ext_titles
+    class FixtureAdapter:
+        def get_summary_card(self):
+            return manifest_card_to_envelope(manifest.cards[0], manifest.domain, "fixture-adapter")
 
+        def get_detail_cards(self):
+            return []
+
+    monkeypatch.setattr(app_module, "get_adapter", lambda _domain: FixtureAdapter())
+
+    async def render():
+        app = app_module.SovereignCockpitApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            deck = app.query_one(app_module.CardDeck)
+            assert len(deck.envelopes) >= 3
+            ext_titles = [e.title for e in deck.envelopes]
+            assert "核心指标" in ext_titles
+            assert "任务列表" in ext_titles
+            assert "操作面板" in ext_titles
+
+    asyncio.run(render())

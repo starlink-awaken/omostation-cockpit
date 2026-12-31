@@ -24,6 +24,15 @@ REVISION = "revision-123"
 GENERATED_AT = "2026-10-05T13:59:30Z"
 
 
+@pytest.fixture(autouse=True)
+def isolated_collector_source(tmp_path: Path, monkeypatch):
+    """Exercise the real digest binding without relying on a sibling root checkout."""
+    collector = tmp_path / "bin/panorama/panorama-collect.py"
+    collector.parent.mkdir(parents=True)
+    collector.write_text("# synthetic collector identity fixture\n", encoding="utf-8")
+    monkeypatch.setattr(panorama_adapter, "WORKSPACE_ROOT", tmp_path)
+
+
 def _health(*, projection_status: str = "BOUND_FRESH", code_drift: bool = False, projection_fresh_until: str = "2026-10-05T14:05:00Z", state_revision: str = REVISION) -> dict[str, Any]:
     return {"read_only": True, "code_drift": code_drift, "projection_status": projection_status, "projection_fresh_until": projection_fresh_until, "state_revision": state_revision}
 
@@ -831,3 +840,15 @@ def test_launchd_unproduced_observation_schema_is_not_accepted() -> None:
                   "observed_at": GENERATED_AT, "stdout": "", "stderr": ""}],
     }
     assert panorama_adapter._project_launchd_health(value) is None
+
+
+def test_missing_collector_source_never_promotes_direct_evidence(tmp_path, monkeypatch):
+    observation = _observation()
+    missing = tmp_path / "absent-workspace"
+    missing.mkdir()
+    monkeypatch.setattr(panorama_adapter, "WORKSPACE_ROOT", missing)
+    result = panorama_adapter.project_compact_projection(
+        _compact_projection(), _brief(), _health(), observation=observation,
+        now=NOW, fetched_at=FETCHED_AT,
+    )
+    assert "knowledge_health" not in result["source"].get("facet_observations", {})
