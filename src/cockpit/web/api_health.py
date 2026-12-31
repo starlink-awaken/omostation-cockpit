@@ -18,6 +18,7 @@ from fastapi import APIRouter
 
 from cockpit.compat import WORKSPACE_ROOT
 from cockpit.env_resolver import get_state_root
+from cockpit.web.work_agent_coverage import read as read_work_agent_coverage
 
 router = APIRouter()
 
@@ -186,4 +187,7 @@ def get_health_summary():
         "data_quality": quality,
         "degraded_reasons": reasons,
         "observations": observations,
+        # Independent passive external coverage is not a service health numerator
+        # or a dispatch/collection obligation and never affects legacy health score.
+        "external_observations": {"work_agent_coverage": read_work_agent_coverage()},
     }
