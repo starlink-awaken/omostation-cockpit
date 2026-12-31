@@ -62,7 +62,11 @@ graph LR
 | `src/cockpit/commands/research.py` | Research lifecycle |
 | `src/cockpit/governance/` | Cards checks / L4 bridge |
 
-## 4. 测试
+## 4. 运行态路径
+
+知识行动回执的读取与写入统一按 ADR-0456 在调用时解析 `OMOSTATION_STATE_ROOT/.omo`（未声明时保留历史 checkout 回退）。两个独立发行代共用同一显式 state root 时，读取相同的 OMO append-only 日志；显式 state root 必须先由部署流程创建为目录；配置错误返回 unavailable，不创建替代根、不回退到代码目录。这不迁移旧日志，不自建行动台账，不改变任务派发授权。
+
+## 5. 测试
 
 ```bash
 cd projects/cockpit && uv run pytest tests/ -q
