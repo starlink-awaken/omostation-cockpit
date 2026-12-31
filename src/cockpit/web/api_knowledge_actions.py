@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Query, Request
 
+from cockpit.env_resolver import get_state_root
 from cockpit.env_resolver import get_workspace_root as _get_workspace_root
 
 _REPO_ROOT = _get_workspace_root()
@@ -41,6 +42,18 @@ def _unavailable(error_type: str, next_action: str) -> dict[str, Any]:
     }
 
 
+def _receipt_omo_dir() -> Path:
+    root = get_state_root(_REPO_ROOT)
+    # An explicitly configured but unavailable state plane is not an empty log.
+    # Never create a replacement root or fall back to the source checkout.
+    if not root.is_dir():
+        raise OSError("knowledge-action state root unavailable")
+    omo_dir = root / ".omo"
+    if omo_dir.exists() and not omo_dir.is_dir():
+        raise OSError("knowledge-action state directory unavailable")
+    return omo_dir
+
+
 @router.get("/action-operations")
 async def get_knowledge_action_operations(
     scene_id: str | None = Query(None, description="Optional scene filter"),
@@ -53,7 +66,7 @@ async def get_knowledge_action_operations(
         )
         return {"ok": False, "status": "unavailable", "operations": projection}
     try:
-        projection = build_knowledge_action_snapshot(_REPO_ROOT / ".omo", scene_id=scene_id)
+        projection = build_knowledge_action_snapshot(_receipt_omo_dir(), scene_id=scene_id)
     except (OSError, ValueError, TypeError) as exc:
         projection = _unavailable(type(exc).__name__, "检查知识行动日志与契约后重试。")
         return {"ok": False, "status": "unavailable", "operations": projection}
@@ -76,7 +89,7 @@ async def post_knowledge_action_receipt(request: Request) -> dict[str, Any]:
             raise KnowledgeActionError("knowledge action payload must be an object")
         payload = dict(payload)
         actor = str(payload.pop("actor_ref", "cockpit-user") or "cockpit-user")
-        result = record_knowledge_action(_REPO_ROOT / ".omo", payload, actor=actor)
+        result = record_knowledge_action(_receipt_omo_dir(), payload, actor=actor)
     except (KnowledgeActionError, ValueError, TypeError) as exc:
         return {
             "ok": False,

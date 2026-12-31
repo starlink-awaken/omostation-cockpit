@@ -24,6 +24,18 @@ def get_workspace_root() -> Path:
     return cwd
 
 
+def get_state_root(workspace_root: Path | None = None) -> Path:
+    """Resolve the ADR-0456 write plane at call time; preserve legacy checkout fallback.
+
+    Do not use the source-discovery root when an explicit state root is
+    configured. This also lets a long-lived consumer observe late profile setup.
+    """
+    declared = os.environ.get("OMOSTATION_STATE_ROOT")
+    if declared:
+        return Path(declared).expanduser().absolute()
+    return workspace_root if workspace_root is not None else get_workspace_root()
+
+
 def setup_workspace_paths() -> Path:
     """Injects all subproject src/ directories into sys.path."""
     root = get_workspace_root()

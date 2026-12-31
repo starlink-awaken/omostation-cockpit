@@ -64,6 +64,12 @@ jobs:
             --with pytest --with fastapi --with httpx --with pydantic --with pyyaml --with rich \
             pytest src/cockpit/tests/test_kos_http_contract.py -q --tb=short
 
+      - name: Knowledge-action state-root routing regression
+        run: |
+          PYTHONPATH=src uv run --no-project \
+            --with pytest --with fastapi --with httpx \
+            pytest src/cockpit/tests/test_api_knowledge_actions.py -q --tb=short
+
       - name: Agora typed readiness consumer regression
         run: |
           PYTHONPATH=src uv run --no-project --with pytest --with rich \
