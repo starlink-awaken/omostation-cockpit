@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -35,6 +36,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from cockpit.compat import WORKSPACE_ROOT
+from cockpit.env_resolver import get_state_root
 from cockpit.web.api_domain_apps import build_domain_apps
 from cockpit.web.api_system_map import build_system_map
 
@@ -42,6 +44,48 @@ from cockpit.web.api_system_map import build_system_map
 WORKSPACE_DIR = WORKSPACE_ROOT
 L4_KERNEL_DIR = WORKSPACE_DIR / "projects" / "l4-kernel"
 logger = logging.getLogger(__name__)
+
+
+def _task_state_root() -> Path:
+    """Resolve mutable task observations at call time, never fall back from explicit state."""
+    root = get_state_root(WORKSPACE_DIR)
+    if not os.environ.get("OMOSTATION_STATE_ROOT"):
+        return root
+    try:
+        root = root.resolve(strict=True)
+        omo_dir = (root / ".omo").resolve(strict=True)
+        tasks_dir = (omo_dir / "tasks").resolve(strict=True)
+        if not all(path.is_dir() for path in (root, omo_dir, tasks_dir)):
+            raise OSError("task state directory unavailable")
+        if not omo_dir.is_relative_to(root) or not tasks_dir.is_relative_to(omo_dir):
+            raise OSError("task state directory outside configured state root")
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Configured OMO task state is unavailable or uninitialized") from exc
+    return root
+
+
+def task_mutations_available() -> bool:
+    """Legacy writers still use the checkout. A distinct state root is observation-only."""
+    return _task_state_root().resolve() == WORKSPACE_DIR.resolve()
+
+
+def _task_state_ref(ref: object) -> Path | None:
+    """Resolve a relative task artifact within the configured state plane."""
+    if not isinstance(ref, str) or not ref or Path(ref).is_absolute():
+        return None
+    root = _task_state_root().resolve()
+    try:
+        path = (root / ref).resolve()
+    except (OSError, RuntimeError):
+        return None
+    return path if path.is_relative_to(root) else None
+
+
+def _task_queue_dir(group: str) -> Path:
+    path = _task_state_ref(f".omo/tasks/{group}")
+    if path is None:
+        raise HTTPException(status_code=503, detail="Task queue is outside the configured state root")
+    return path
 
 
 def run_l4_script(script_name: str, args: list[str] | None = None) -> dict | None:
@@ -74,6 +118,7 @@ def run_l4_script(script_name: str, args: list[str] | None = None) -> dict | Non
 def _execution_contract(task_data: dict) -> dict:
     """Expose the OMO execution contract without inventing a Cockpit ledger."""
     metadata = task_data.get("metadata") or {}
+    mutations_available = task_mutations_available()
     default_timeout = 900 if metadata.get("action_id") == "copy-verify-command" else 120
     return {
         "risk_level": task_data.get("risk_level"),
@@ -99,8 +144,9 @@ def _execution_contract(task_data: dict) -> dict:
         "run_ref": task_data.get("run_ref"),
         "review_ref": task_data.get("review_ref"),
         "execution_audit": metadata.get("execution_audit"),
-        "approval_state": _approval_state(task_data),
-        "next_action": _execution_next_action(task_data),
+        "approval_state": _approval_state(task_data, state_plane=True),
+        "mutations_available": mutations_available,
+        "next_action": _execution_next_action(task_data, state_plane=True) if mutations_available else "跨根状态仅可读取，任务操作待接通",
     }
 
 
@@ -119,7 +165,15 @@ def _workflow_request_projection(task_id: str) -> dict[str, Any] | None:
     try:
         from omo.workflow_mesh import WorkflowMeshStore
 
-        store = WorkflowMeshStore(WORKSPACE_DIR / ".omo")
+        store = WorkflowMeshStore(_task_state_root() / ".omo")
+        # A missing event log has no facts to read; avoid creating a lock for it.
+        if not store.log_path.is_file():
+            return None
+        root = _task_state_root().resolve()
+        if not store.log_path.resolve().is_relative_to(root) or not store.log_path.with_suffix(
+            store.log_path.suffix + ".lock"
+        ).resolve().is_relative_to(root):
+            raise HTTPException(status_code=503, detail="Workflow observation outside configured state root")
         events = store.events()
     except (ImportError, OSError, ValueError):
         return None
@@ -193,13 +247,15 @@ def _workflow_request_projection(task_id: str) -> dict[str, Any] | None:
     }
 
 
-def _approval_state(task_data: dict) -> str:
+def _approval_state(task_data: dict, *, state_plane: bool = False) -> str:
     if not task_data.get("human_approval_required"):
         return "not_required"
     approval_ref = task_data.get("approval_ref")
     if not isinstance(approval_ref, str) or not approval_ref:
         return "missing"
-    approval_path = WORKSPACE_DIR / approval_ref
+    approval_path = _task_state_ref(approval_ref) if state_plane else WORKSPACE_DIR / approval_ref
+    if approval_path is None:
+        return "requested"
     try:
         approval = yaml.safe_load(approval_path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
@@ -207,8 +263,8 @@ def _approval_state(task_data: dict) -> str:
     return str(approval.get("approval_status") or "requested")
 
 
-def _approval_next_action(task_data: dict) -> str:
-    state = _approval_state(task_data)
+def _approval_next_action(task_data: dict, *, state_plane: bool = False) -> str:
+    state = _approval_state(task_data, state_plane=state_plane)
     if state == "not_required":
         return "可进入受控执行面"
     if state == "missing":
@@ -218,9 +274,9 @@ def _approval_next_action(task_data: dict) -> str:
     return "等待人工审批"
 
 
-def _execution_next_action(task_data: dict) -> str:
-    if task_data.get("human_approval_required") and _approval_state(task_data) != "granted":
-        return _approval_next_action(task_data)
+def _execution_next_action(task_data: dict, *, state_plane: bool = False) -> str:
+    if task_data.get("human_approval_required") and _approval_state(task_data, state_plane=state_plane) != "granted":
+        return _approval_next_action(task_data, state_plane=state_plane)
     if task_data.get("status") == "in_progress" and not task_data.get("dispatch_id"):
         metadata = task_data.get("metadata") or {}
         if metadata.get("controlled_execution") is True:
@@ -228,11 +284,13 @@ def _execution_next_action(task_data: dict) -> str:
         return "发起受控 worker dispatch"
     if task_data.get("run_ref"):
         return "等待 worker 留证并进入审查"
-    return _approval_next_action(task_data)
+    return _approval_next_action(task_data, state_plane=state_plane)
 
 
 def _load_persisted_task(task_id: str, group: str) -> dict[str, Any]:
-    task_path = WORKSPACE_DIR / ".omo" / "tasks" / group / f"{task_id}.yaml"
+    task_path = _task_state_ref(f".omo/tasks/{group}/{task_id}.yaml")
+    if task_path is None:
+        raise HTTPException(status_code=503, detail="Task payload outside configured state root")
     try:
         return yaml.safe_load(task_path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
@@ -240,15 +298,9 @@ def _load_persisted_task(task_id: str, group: str) -> dict[str, Any]:
 
 
 def _workspace_file_ref(ref: object) -> dict[str, object]:
-    """Describe a workspace-relative artifact without exposing arbitrary paths."""
-    if not isinstance(ref, str) or not ref or Path(ref).is_absolute():
-        return {"ref": ref, "exists": False, "valid": False}
-    path = (WORKSPACE_DIR / ref).resolve()
-    try:
-        path.relative_to(WORKSPACE_DIR.resolve())
-    except ValueError:
-        return {"ref": ref, "exists": False, "valid": False}
-    return {"ref": ref, "exists": path.is_file(), "valid": True}
+    """Describe a state-relative artifact without exposing arbitrary paths."""
+    path = _task_state_ref(ref)
+    return {"ref": ref, "exists": path is not None and path.is_file(), "valid": path is not None}
 
 
 def _execution_snapshot(task_data: dict[str, Any]) -> dict[str, object]:
@@ -264,8 +316,8 @@ def _execution_snapshot(task_data: dict[str, Any]) -> dict[str, object]:
     }
     dispatch: dict[str, Any] = {}
     run_ref = task_data.get("run_ref")
-    if isinstance(run_ref, str):
-        dispatch_path = WORKSPACE_DIR / run_ref
+    dispatch_path = _task_state_ref(run_ref)
+    if dispatch_path is not None:
         try:
             dispatch = yaml.safe_load(dispatch_path.read_text(encoding="utf-8")) or {}
         except (OSError, yaml.YAMLError):
@@ -297,22 +349,29 @@ def _execution_snapshot(task_data: dict[str, Any]) -> dict[str, object]:
         "evidence_required": required,
         "evidence_ready": bool(task_data.get("evidence_paths")),
         "existing_artifacts": existing,
-        "next_action": "提交已存在的证据路径后完成"
-        if required and not task_data.get("evidence_paths")
-        else _execution_next_action(task_data),
+        "mutations_available": task_mutations_available(),
+        "next_action": (
+            "跨根状态仅可读取，任务操作待接通"
+            if not task_mutations_available()
+            else "提交已存在的证据路径后完成"
+            if required and not task_data.get("evidence_paths")
+            else _execution_next_action(task_data, state_plane=True)
+        ),
     }
 
 
 def get_tasks_from_omo() -> list[dict]:
     """从 OMO 获取任务列表。"""
-    tasks_dir = WORKSPACE_DIR / ".omo" / "tasks"
+    state_root = _task_state_root().resolve()
     tasks = []
 
     # 读取活跃任务
-    active_dir = tasks_dir / "active"
+    active_dir = _task_queue_dir("active")
     if active_dir.exists():
         for task_file in active_dir.glob("*.yaml"):
             try:
+                if not task_file.resolve().is_relative_to(state_root):
+                    raise HTTPException(status_code=503, detail="Task payload outside configured state root")
                 with open(task_file) as f:
                     task_data = yaml.safe_load(f) or {}
                 tasks.append(
@@ -333,15 +392,19 @@ def get_tasks_from_omo() -> list[dict]:
                         "work_case": task_data.get("work_case"),
                     }
                 )
+            except HTTPException:
+                raise
             except Exception as exc:  # defensive fallback
                 logger.debug("skip malformed active task %s: %s", task_file, exc)
                 continue
 
     # 读取计划任务
-    planned_dir = tasks_dir / "planned"
+    planned_dir = _task_queue_dir("planned")
     if planned_dir.exists():
         for task_file in planned_dir.glob("*.yaml"):
             try:
+                if not task_file.resolve().is_relative_to(state_root):
+                    raise HTTPException(status_code=503, detail="Task payload outside configured state root")
                 with open(task_file) as f:
                     task_data = yaml.safe_load(f) or {}
                 tasks.append(
@@ -362,15 +425,19 @@ def get_tasks_from_omo() -> list[dict]:
                         "work_case": task_data.get("work_case"),
                     }
                 )
+            except HTTPException:
+                raise
             except Exception as exc:  # defensive fallback
                 logger.debug("skip malformed planned task %s: %s", task_file, exc)
                 continue
 
     # 读取完成任务
-    done_dir = tasks_dir / "done"
+    done_dir = _task_queue_dir("done")
     if done_dir.exists():
         for task_file in list(done_dir.glob("*.yaml"))[:10]:  # 只取最近 10 个
             try:
+                if not task_file.resolve().is_relative_to(state_root):
+                    raise HTTPException(status_code=503, detail="Task payload outside configured state root")
                 with open(task_file) as f:
                     task_data = yaml.safe_load(f) or {}
                 tasks.append(
@@ -391,6 +458,8 @@ def get_tasks_from_omo() -> list[dict]:
                         "work_case": task_data.get("work_case"),
                     }
                 )
+            except HTTPException:
+                raise
             except Exception as exc:  # defensive fallback
                 logger.debug("skip malformed done task %s: %s", task_file, exc)
                 continue
@@ -1012,16 +1081,20 @@ def _task_group(task_id: str) -> str | None:
     """Find a persisted OMO task queue without treating read-only drafts as tasks."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", task_id):
         raise HTTPException(status_code=400, detail="Invalid task id")
-    task_root = WORKSPACE_DIR / ".omo" / "tasks"
     for group in ("active", "planned", "done", "archived/done"):
-        if (task_root / group / f"{task_id}.yaml").is_file():
+        path = _task_state_ref(f".omo/tasks/{group}/{task_id}.yaml")
+        if path is None:
+            raise HTTPException(status_code=503, detail="Task payload outside configured state root")
+        if path.is_file():
             return group
     return None
 
 
 def _task_history(task_id: str, group: str) -> list[dict]:
     """Read the OMO-owned task trail without creating a cockpit shadow ledger."""
-    task_path = WORKSPACE_DIR / ".omo" / "tasks" / group / f"{task_id}.yaml"
+    task_path = _task_state_ref(f".omo/tasks/{group}/{task_id}.yaml")
+    if task_path is None:
+        raise HTTPException(status_code=503, detail="Task payload outside configured state root")
     history: list[dict] = []
     try:
         payload = yaml.safe_load(task_path.read_text(encoding="utf-8")) or {}
@@ -1044,10 +1117,12 @@ def _task_history(task_id: str, group: str) -> list[dict]:
         )
 
     log_paths = (
-        WORKSPACE_DIR / "runtime" / "omo" / "_delivery" / "ingress" / "ingress-trail.jsonl",
-        WORKSPACE_DIR / "runtime" / "omo" / "change-log" / "mutations.jsonl",
+        _task_state_ref("runtime/omo/_delivery/ingress/ingress-trail.jsonl"),
+        _task_state_ref("runtime/omo/change-log/mutations.jsonl"),
     )
     for log_path in log_paths:
+        if log_path is None:
+            raise HTTPException(status_code=503, detail="Task trail outside configured state root")
         try:
             lines = log_path.read_text(encoding="utf-8").splitlines()
         except OSError:

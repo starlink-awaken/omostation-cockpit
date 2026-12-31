@@ -1397,8 +1397,8 @@ def test_workflow_request_projection_is_safe_and_event_derived(monkeypatch, tmp_
     ]
 
     class FakeStore:
-        def __init__(self, _omo_dir):
-            pass
+        def __init__(self, omo_dir):
+            self.log_path = omo_dir / "_knowledge" / "workflow-mesh" / "events.jsonl"
 
         def events(self):
             return events
@@ -1410,9 +1410,16 @@ def test_workflow_request_projection_is_safe_and_event_derived(monkeypatch, tmp_
                 "last_event_type": "WorkflowRequested",
             }
 
+    # Match the native store's file-presence contract without invoking a writer.
+    log = tmp_path / ".omo" / "_knowledge" / "workflow-mesh" / "events.jsonl"
+    log.parent.mkdir(parents=True)
+    log.touch()
+    from cockpit.web import tasks_data_helpers
+
     fake_mesh = SimpleNamespace(WorkflowMeshStore=FakeStore)
     monkeypatch.setitem(sys.modules, "omo.workflow_mesh", fake_mesh)
     monkeypatch.setattr(api_tasks._task_data, "WORKSPACE_DIR", tmp_path)
+    monkeypatch.setattr(tasks_data_helpers, "WORKSPACE_DIR", tmp_path)
 
     projection = api_tasks._task_data._workflow_request_projection("safe-task")
 
