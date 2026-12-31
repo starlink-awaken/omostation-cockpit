@@ -35,6 +35,7 @@ from cockpit.dashboard.constants import (
 )
 from cockpit.dashboard.routes import _auth_dependency as _auth_dep
 from cockpit.dashboard.routes import router as dashboard_router
+from cockpit.dashboard.ui_static import mount_ui
 from cockpit.web.router_health import CRITICAL_ROUTERS, ROUTER_LOAD_REPORT, ROUTER_MODULES, router_health_snapshot
 from cockpit.web.versioning import register_app_routes, setup_version_middleware, version_manager
 
@@ -286,33 +287,7 @@ async def router_health() -> dict[str, object]:
 
 # ─── Static files (Cockpit UI) with SPA catch-all ─────────
 
-if COCKPIT_UI_DIST.exists():
-    from fastapi.responses import FileResponse
-    from fastapi.staticfiles import StaticFiles
-
-    # Mount only the /assets/ subdirectory for build assets (JS/CSS/fonts)
-    assets_dir = COCKPIT_UI_DIST / "assets"
-    if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="cockpit_ui_assets")
-
-    # Serve index.html for any unmatched route (SPA client-side routing).
-    # Well-known static-asset requests with no built file behind them (e.g. the
-    # browser's automatic favicon.ico probe) get a real 404 instead of the SPA
-    # shell, so tooling and browsers don't mistake a missing asset for a page.
-    _NO_SPA_FALLBACK_ASSETS = {"favicon.ico", "robots.txt"}
-
-    @app.get("/{path:path}")
-    async def spa_fallback(path: str):
-        if path in _NO_SPA_FALLBACK_ASSETS and not (COCKPIT_UI_DIST / path).exists():
-            raise HTTPException(status_code=404, detail="Not Found")
-        # API 命名空间不落 SPA 壳 — 未定义的 /api/* 返回 404 JSON, 避免 API 消费者
-        # 把 200+HTML 误读为有效响应 (2026-09-24 走查: /api/health 曾被伪装成 200)
-        if path == "api" or path.startswith("api/"):
-            raise HTTPException(status_code=404, detail="Not Found")
-        index_file = COCKPIT_UI_DIST / "index.html"
-        if index_file.exists():
-            return FileResponse(str(index_file))
-        return {"detail": "Not Found"}
+mount_ui(app, COCKPIT_UI_DIST)
 
 # 所有业务路由都挂载完成后，再同步版本目录，避免 /api/version/history 变成空壳。
 register_app_routes(app)

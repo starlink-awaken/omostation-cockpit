@@ -76,6 +76,11 @@ jobs:
             --with pytest --with fastapi --with httpx --with pyyaml --with rich \
             pytest src/cockpit/tests/test_task_state_root_read_only.py -q --tb=short
 
+      - name: Cockpit built UI static delivery contract
+        run: |
+          PYTHONPATH=src uv run --no-project --with pytest --with fastapi --with httpx \
+            pytest src/cockpit/tests/test_ui_static_delivery.py -q --tb=short
+
       - name: Dashboard optional router startup degradation
         run: |
           PYTHONPATH=src uv run --no-project \
