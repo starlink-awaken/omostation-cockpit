@@ -28,7 +28,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
+import time
 from pathlib import Path
 
 import httpx
@@ -57,6 +59,11 @@ callback_router = APIRouter()
 
 _subscription_id: str | None = None
 _indexer_task: asyncio.Task | None = None
+_ever_started = False
+_registration_in_progress = False
+_registration_receipt: tuple[float, int | None] | None = None
+_KEEPALIVE_SECONDS = 300
+_PATTERNS = ("bos://memory/events/card_updated", "bos://brain/events/card_updated")
 
 
 # ─── Callback endpoint (Agora → Cockpit push) ─────────────────────────────
@@ -140,61 +147,52 @@ async def _upsert_card(slug: str, payload: dict) -> None:
 
 
 async def _register_subscription() -> None:
-    """向 Agora 注册 card_updated 事件订阅（双 pattern：memory + brain，带指数退避重试）."""
-    global _subscription_id
-
+    """Observe the existing dual-pattern registration attempts, without asserting remote liveness."""
+    global _subscription_id, _registration_in_progress, _registration_receipt
     callback_url = f"http://{_COCKPIT_HOST}:{_COCKPIT_PORT}/api/knowledge/indexer/callback"
-    # Dual-subscribe during ADR-0372 migration window
-    patterns = (
-        "bos://memory/events/card_updated",
-        "bos://brain/events/card_updated",
-    )
-
-    for attempt in range(5):
-        try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                last_sub_id = None
-                agora_api_key = os.environ.get("AGORA_API_KEY", "").strip()
-                headers = {"Authorization": f"Bearer {agora_api_key}"} if agora_api_key else {}
-                for pattern in patterns:
-                    body = {
-                        "name": "subscribe_event",
-                        "arguments": {
-                            "pattern": pattern,
-                            "callback_url": callback_url,
-                        },
-                    }
-                    resp = await client.post(f"{_AGORA_HTTP}/v1/tools/call", json=body, headers=headers)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        sub_id = data.get("result", {}).get("subscription_id") or data.get("subscription_id")
-                        if sub_id:
-                            last_sub_id = sub_id
-                            logger.info(
-                                "knowledge_indexer: subscribed pattern=%s sub_id=%s callback=%s",
-                                pattern,
-                                sub_id,
-                                callback_url,
-                            )
-                if last_sub_id:
-                    _subscription_id = last_sub_id
-                    return
-        except Exception as e:
-            wait = 2**attempt
-            logger.info("knowledge_indexer: agora not ready (attempt %d), retry in %ds: %s", attempt + 1, wait, e)
-            await asyncio.sleep(wait)
-
-    logger.warning(
-        "knowledge_indexer: could not subscribe after 5 attempts — "
-        "indexer will retry on next startup. "
-        "Cards written while Agora offline are NOT lost (files persisted)."
-    )
+    _registration_in_progress = True
+    try:
+        for attempt in range(5):
+            try:
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    last_sub_id = None
+                    acknowledged = 0
+                    agora_api_key = os.environ.get("AGORA_API_KEY", "").strip()
+                    headers = {"Authorization": f"Bearer {agora_api_key}"} if agora_api_key else {}
+                    for pattern in _PATTERNS:
+                        body = {
+                            "name": "subscribe_event",
+                            "arguments": {"pattern": pattern, "callback_url": callback_url},
+                        }
+                        resp = await client.post(f"{_AGORA_HTTP}/v1/tools/call", json=body, headers=headers)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            sub_id = data.get("result", {}).get("subscription_id") or data.get("subscription_id")
+                            if isinstance(sub_id, str) and sub_id:
+                                last_sub_id = sub_id
+                                acknowledged += 1
+                                logger.info("knowledge_indexer: subscription acknowledged for pattern=%s", pattern)
+                    if last_sub_id:
+                        _subscription_id = last_sub_id  # compatibility; never exposed in the observation
+                        _registration_receipt = (time.time(), acknowledged)
+                        return
+            except Exception as e:
+                wait = 2**attempt
+                logger.info("knowledge_indexer: registration unconfirmed (attempt %d), retry in %ds: %s",
+                            attempt + 1, wait, type(e).__name__)
+                await asyncio.sleep(wait)
+        # No reliable receipt, not an observation of zero remote subscriptions.
+        _subscription_id = None
+        _registration_receipt = (time.time(), None)
+        logger.warning("knowledge_indexer: registration unconfirmed after existing retry window")
+    finally:
+        _registration_in_progress = False
 
 
 async def _keepalive_loop() -> None:
     """定期续订 subscription（防止 Agora TTL 清理），每 5 分钟一次."""
     while True:
-        await asyncio.sleep(300)
+        await asyncio.sleep(_KEEPALIVE_SECONDS)
         try:
             await _register_subscription()
         except Exception as e:
@@ -204,31 +202,87 @@ async def _keepalive_loop() -> None:
 # ─── Public lifecycle API ────────────────────────────────────────────────────
 
 
+async def _owned_indexer_loop() -> None:
+    # The initial registration and all existing keepalive attempts belong to one task.
+    await _register_subscription()
+    await _keepalive_loop()
+
+
+def _observe_task_exit(task: asyncio.Task) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        logger.warning("knowledge_indexer: owned task exited unexpectedly")
+
+
+def indexer_lifecycle_observation(*, now: float | None = None) -> dict:
+    """Report process-local task and registration-response evidence; never call Agora."""
+    clock = time.time() if now is None else now
+    task = _indexer_task
+    if task is None:
+        local = "STOPPED" if _ever_started else "NOT_STARTED"
+    elif task.done():
+        local = "ENDED" if task.cancelled() or task.exception() is None else "FAILED"
+    else:
+        local = "RUNNING"
+    receipt = _registration_receipt
+    state = "PENDING" if _registration_in_progress else "UNMEASURED"
+    observed_at = None
+    expires_at = None
+    count = None
+    if receipt is not None and local not in {"STOPPED", "ENDED", "FAILED"}:
+        at, acknowledged = receipt
+        if (isinstance(clock, (int, float)) and not isinstance(clock, bool)
+                and (isinstance(clock, int) or math.isfinite(clock)) and 0 < at <= clock):
+            observed_at = at
+            expires_at = at + _KEEPALIVE_SECONDS
+            if clock >= expires_at:
+                state = "STALE"
+            elif acknowledged is None:
+                state = "UNCONFIRMED"
+            else:
+                count = acknowledged
+                state = "ACKNOWLEDGED" if count == len(_PATTERNS) else "PARTIAL"
+    return {
+        "schema": "cockpit.knowledge-indexer-observation/v1",
+        "local_task_state": local,
+        "registration": {"state": state, "expected_patterns": len(_PATTERNS),
+                         "acknowledged_patterns": count, "observed_at_epoch": observed_at,
+                         "expires_at_epoch": expires_at, "refresh_in_progress": _registration_in_progress},
+        "business_health": "UNKNOWN", "execution_authority": False,
+    }
+
+
 async def start_knowledge_indexer() -> None:
-    """在 cockpit 启动时调用：注册 Agora subscription + 启动 keepalive 任务.
-
-    设计原则：
-    - 非阻塞：subscription 注册失败不阻止 cockpit 启动
-    - 自恢复：keepalive loop 每 5 分钟重试注册（Agora 重启后自动恢复）
-    - 幂等：重复调用安全（旧 task 自然失效）
-    """
-    global _indexer_task
-
-    logger.info("knowledge_indexer: starting (agora=%s cockpit=%s:%d)", _AGORA_HTTP, _COCKPIT_HOST, _COCKPIT_PORT)
-
-    # 首次注册（独立 task，不阻塞 lifespan）
-    loop = asyncio.get_running_loop()
-    loop.create_task(_register_subscription(), name="knowledge_indexer_subscribe")
-
-    # Keepalive loop（每 5 分钟续订）
-    _indexer_task = loop.create_task(_keepalive_loop(), name="knowledge_indexer_keepalive")
-    logger.info("knowledge_indexer: keepalive task started")
+    """Start one owned background task; repeated starts do not register again."""
+    global _indexer_task, _ever_started, _subscription_id, _registration_receipt
+    if _indexer_task is not None and not _indexer_task.done():
+        return
+    _subscription_id = None
+    _registration_receipt = None
+    _ever_started = True
+    _indexer_task = asyncio.get_running_loop().create_task(_owned_indexer_loop(), name="knowledge_indexer_owned")
+    _indexer_task.add_done_callback(_observe_task_exit)
+    logger.info("knowledge_indexer: owned task started")
 
 
 async def stop_knowledge_indexer() -> None:
-    """在 cockpit 关闭时调用：取消 keepalive task."""
-    global _indexer_task
-    if _indexer_task and not _indexer_task.done():
-        _indexer_task.cancel()
-        logger.info("knowledge_indexer: keepalive task cancelled")
-    _indexer_task = None
+    """Cancel and await the owned task, including a pending initial registration."""
+    global _indexer_task, _subscription_id, _registration_receipt
+    task = _indexer_task
+    if task is None:
+        return
+    if not task.done():
+        task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        # Preserve cancellation of the caller; the owned task was already cancelled.
+        caller = asyncio.current_task()
+        if caller is not None and caller.cancelling():
+            raise
+    except Exception:
+        logger.warning("knowledge_indexer: owned task already failed")
+    finally:
+        if _indexer_task is task:
+            _indexer_task = None
+            _subscription_id = None
+            _registration_receipt = None

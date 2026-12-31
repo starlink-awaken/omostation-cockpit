@@ -282,7 +282,17 @@ app.include_router(dashboard_router)
 @app.get("/api/cockpit/router-health", dependencies=_AUTH_DEPS)
 async def router_health() -> dict[str, object]:
     """Expose structured router loading evidence after graceful degradation."""
-    return router_health_snapshot()
+    report = router_health_snapshot()
+    try:
+        from cockpit.web.knowledge_indexer import indexer_lifecycle_observation
+
+        observation = indexer_lifecycle_observation()
+    except Exception:
+        observation = {"schema": "cockpit.knowledge-indexer-observation/v1",
+                       "local_task_state": "UNAVAILABLE", "registration": None,
+                       "business_health": "UNKNOWN", "execution_authority": False}
+    report["background_observations"] = {"knowledge_indexer": observation}
+    return report
 
 
 # ─── Static files (Cockpit UI) with SPA catch-all ─────────

@@ -75,6 +75,10 @@ def test_actual_dashboard_import_survives_router_error(tmp_path, critical):
     assert result.returncode == 0, result.stderr[-3000:]
     line = next(x for x in result.stdout.splitlines() if x.startswith("RESULT:"))
     payload = json.loads(line.removeprefix("RESULT:"))
+    observation = payload["report"]["background_observations"]["knowledge_indexer"]
+    assert observation["local_task_state"] == "NOT_STARTED"
+    assert observation["registration"]["acknowledged_patterns"] is None
+    assert observation["business_health"] == "UNKNOWN" and observation["execution_authority"] is False
     assert payload["health_http"] == payload["report_http"] == 200
     report = payload["report"]
     items = report["items"]
