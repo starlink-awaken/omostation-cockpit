@@ -76,6 +76,12 @@ jobs:
             --with pytest --with fastapi --with httpx --with pyyaml --with rich \
             pytest src/cockpit/tests/test_task_state_root_read_only.py -q --tb=short
 
+      - name: Dashboard optional router startup degradation
+        run: |
+          PYTHONPATH=src uv run --no-project \
+            --with pytest --with fastapi --with httpx --with pydantic --with pyyaml --with rich --with psutil --with python-multipart \
+            pytest src/cockpit/tests/test_optional_router_startup.py -q --tb=short
+
       - name: Agora typed readiness consumer regression
         run: |
           PYTHONPATH=src uv run --no-project --with pytest --with rich \

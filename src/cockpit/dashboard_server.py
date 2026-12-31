@@ -35,7 +35,7 @@ from cockpit.dashboard.constants import (
 )
 from cockpit.dashboard.routes import _auth_dependency as _auth_dep
 from cockpit.dashboard.routes import router as dashboard_router
-from cockpit.web.router_health import ROUTER_LOAD_REPORT, ROUTER_MODULES, router_health_snapshot
+from cockpit.web.router_health import CRITICAL_ROUTERS, ROUTER_LOAD_REPORT, ROUTER_MODULES, router_health_snapshot
 from cockpit.web.versioning import register_app_routes, setup_version_middleware, version_manager
 
 # ─── Lifespan (startup / shutdown hooks) ─────────────────────
@@ -190,8 +190,16 @@ try:
     from cockpit.web.api_flight_deck import router as _flight_deck_router
 
     app.include_router(_flight_deck_router)
+    ROUTER_LOAD_REPORT.append({
+        "module": "cockpit.web.api_flight_deck", "status": "loaded",
+        "route_count": len(getattr(_flight_deck_router, "routes", []) or []),
+    })
     print("Successfully loaded Resident Flight Deck API routes")
 except Exception as e:
+    ROUTER_LOAD_REPORT.append({
+        "module": "cockpit.web.api_flight_deck", "status": "critical_unavailable",
+        "route_count": 0, "error_type": type(e).__name__, "error": str(e),
+    })
     print(f"Warning: Resident Flight Deck API not available: {e}", file=sys.stderr)
 
 # ─── GBrain Proxy ─────────────────────────────────────────────

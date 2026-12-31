@@ -79,7 +79,12 @@ def router_health_snapshot() -> dict[str, object]:
         item for item in ROUTER_LOAD_REPORT
         if item.get("status") != "loaded" and item.get("module") not in CRITICAL_ROUTERS
     ]
-    status = "ready" if not critical_failed and ROUTER_LOAD_REPORT else "degraded" if critical_failed else "attention"
+    if critical_failed:
+        status = "degraded"
+    elif degraded or not ROUTER_LOAD_REPORT:
+        status = "attention"
+    else:
+        status = "ready"
     return {
         "status": status,
         "summary": {
