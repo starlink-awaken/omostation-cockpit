@@ -114,3 +114,17 @@ A partial registry does not erase valid selected-snapshot coverage; stale,
 invalid, missing or unbound data does not become zero, healthy or a duty to
 collect. Re-reading an envelope never renews its expiry. The output never
 includes asset identifiers, raw observations or private file paths.
+
+## Knowledge indexer process-local lifecycle evidence
+
+The existing authenticated `GET /api/cockpit/router-health` retains its router-load
+summary and adds `background_observations.knowledge_indexer`. The observation reports
+local owned-task state independently from the latest acknowledged response count for
+the two existing subscription patterns. A partial acknowledgement, unconfirmed attempt,
+clock inconsistency or expired response is not remote service health or proof of a
+subscription remaining active. The count is hidden after its existing five-minute
+refresh interval; a failed renewal does not reuse the older acknowledgement. Before
+application lifespan has run, the registration count remains unknown. The read does
+not invoke a subscription, collector, repair or task execution; no private IDs are
+returned. Existing initial registration and renewal share one owned task, so repeated
+starts are idempotent and shutdown cancels and waits for any in-progress registration.
