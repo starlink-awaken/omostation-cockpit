@@ -48,7 +48,7 @@ jobs:
       - name: Run tests
         run: |
           PYTHONPATH=src uv run --no-project --with pytest --with fastapi --with httpx --with pyyaml \
-            pytest tests/test_api_kems.py tests/test_api_kems_ocr.py -q --tb=short
+            pytest tests/test_api_kems.py tests/test_api_kems_ocr.py tests/test_api_l4_observation.py -q --tb=short
       - name: Run personal capability tests
         run: |
           PYTHONPATH=src uv run --no-project \
