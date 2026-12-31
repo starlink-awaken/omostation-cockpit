@@ -88,6 +88,11 @@ jobs:
             pytest src/cockpit/tests/test_optional_router_startup.py -q --tb=short
 
 
+      - name: Passive Work-Agent coverage contract
+        run: |
+          PYTHONPATH=src uv run --no-project --with pytest --with fastapi --with httpx --with pyyaml --with rich \
+            pytest src/cockpit/tests/test_work_agent_coverage.py -q --tb=short
+
       - name: Health summary evidence and explicit state-root regression
         run: |
           PYTHONPATH=src uv run --no-project \

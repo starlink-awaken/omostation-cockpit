@@ -89,3 +89,28 @@ this credential.
 ## Tests
 
 See [`../README.md`](../README.md) for the test command.
+
+## Passive external Work-Agent coverage
+
+The existing authenticated `GET /api/health/summary` response has an independent
+`external_observations.work_agent_coverage` field. It is intentionally excluded
+from the legacy health score, service count and complete/partial health
+judgment. It never grants execution authority or a business-health verdict.
+
+The reader is disabled unless an operator explicitly sets the state root
+(`OMOSTATION_STATE_ROOT`) and the expected producer identities
+(`COCKPIT_WORK_AGENT_COVERAGE_SOURCE_HEAD` and
+`COCKPIT_WORK_AGENT_COVERAGE_SCRIPT_SHA256`) from a reviewed Work-Agent source
+and script. It reads only the local bounded aggregate envelope at
+`.omo/state/runtime/external-observations/work-agent-coverage.json` under that
+state root. No producer invocation, file transfer, collector, scheduler,
+network probe, or dispatch is established by this feature. A source or script
+identity change must be reviewed and explicitly rebound. This digest comparison
+is source binding, not an independent cryptographic identity/user authorization.
+
+The envelope is `work-agent.coverage-observation/v1`; `OBSERVED` counts are
+validated against their declared denominator, timestamps and original expiration.
+A partial registry does not erase valid selected-snapshot coverage; stale,
+invalid, missing or unbound data does not become zero, healthy or a duty to
+collect. Re-reading an envelope never renews its expiry. The output never
+includes asset identifiers, raw observations or private file paths.
