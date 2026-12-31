@@ -53,6 +53,7 @@ from cockpit.web.api_tasks_data import (
 from cockpit.web.api_tasks_data import (
     _transition_task as _data_transition_task,
 )
+from cockpit.web.tasks_data_helpers import task_mutations_available
 
 
 @router.post("/api/tasks/{task_id}/request-approval")
@@ -407,6 +408,7 @@ async def get_tasks(
     return {
         "items": tasks,
         "total": len(tasks),
+        "mutations_available": task_mutations_available(),
     }
 
 
@@ -579,7 +581,7 @@ async def get_task(task_id: str):
     tasks = get_tasks_from_omo()
     for task in tasks:
         if task["id"] == task_id:
-            return task
+            return {**task, "mutations_available": task_mutations_available()}
     raise HTTPException(status_code=404, detail="Task not found")
 
 

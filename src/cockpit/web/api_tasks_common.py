@@ -41,7 +41,7 @@ from cockpit.web.api_tasks_data import (
 )
 
 
-async def _sync_task_workspace() -> None:
+async def _sync_task_workspace(request: Request) -> None:
     """Keep the route module and data layer on one workspace root."""
     # ``api_tasks_data`` is a compatibility shim that re-exports the helper
     # symbols.  Keep the actual helper module synchronized too: tests and
@@ -54,6 +54,10 @@ async def _sync_task_workspace() -> None:
 
     _task_data.WORKSPACE_DIR = WORKSPACE_DIR
     _helpers.WORKSPACE_DIR = WORKSPACE_DIR
+    # Existing command, approval and dispatch writers still use the code
+    # workspace. Never let them mutate a different plane from the readers.
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and not _helpers.task_mutations_available():
+        raise HTTPException(status_code=503, detail="Task state is read-only while code and state roots differ")
     for name in (
         "_load_persisted_task",
         "_task_group",
